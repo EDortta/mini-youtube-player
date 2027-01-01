@@ -264,7 +264,7 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     _remote.server.onList = ^{ return [me remoteList]; };
     _remote.server.onTracks = ^{ return [me remoteTracks]; };
     _remote.server.onCommand = ^(NSString *c, id v) { [me remoteCommand:c value:v]; };
-    [_remote resume];
+    if (!test) [_remote resume]; // a cópia de teste não é assinada, e o firewall voltaria a perguntar
     if (test && env[@"MINITUBE_QUALITY"]) [_quality selectItemWithTag:[env[@"MINITUBE_QUALITY"] integerValue]];
 
     __weak App *weakSelf = self;

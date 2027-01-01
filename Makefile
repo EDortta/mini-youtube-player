@@ -7,13 +7,18 @@ SRC     = $(wildcard src/*.m)
 
 ICON    = $(BUNDLE)/Contents/Resources/$(APP).icns
 
+REMOTE  = $(BUNDLE)/Contents/Resources/remote
 LANGS   = $(patsubst res/%,$(BUNDLE)/Contents/Resources/%,$(wildcard res/*.lproj/Localizable.strings))
 
-all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON) $(LANGS) $(BUNDLE)/Contents/Resources/remote.html
+all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON) $(LANGS) $(REMOTE)/index.html $(REMOTE)/manifest.webmanifest $(REMOTE)/icon-512.png
 
-$(BUNDLE)/Contents/Resources/remote.html: remote-control/index.html
+$(REMOTE)/%: remote-control/%
 	mkdir -p $(dir $@)
 	cp $< $@
+
+$(REMOTE)/icon-512.png: $(ICON)
+	mkdir -p $(dir $@)
+	./build/icon -web $(REMOTE)
 
 $(BUNDLE)/Contents/Resources/%: res/%
 	mkdir -p $(dir $@)

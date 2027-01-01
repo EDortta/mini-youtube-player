@@ -18,7 +18,14 @@ static const CGFloat kQR = 372;
     if ((self = [super init])) {
         _window = w;
         _server = [RemoteServer new];
-        _server.page = [NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"remote" ofType:@"html"]];
+        NSMutableDictionary *files = [NSMutableDictionary dictionary];
+        NSDictionary *types = @{@"index.html": @"text/html; charset=utf-8", @"manifest.webmanifest": @"application/manifest+json",
+                                @"icon-192.png": @"image/png", @"icon-512.png": @"image/png"};
+        for (NSString *name in types) {
+            NSData *d = [NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:name ofType:nil inDirectory:@"remote"]];
+            if (d) files[[name isEqualToString:@"index.html"] ? @"/" : [@"/" stringByAppendingString:name]] = @[types[name], d];
+        }
+        _server.files = files;
         __weak RemoteUI *me = self;
         _server.onClient = ^{ [me paired]; };
     }
@@ -35,7 +42,7 @@ static const CGFloat kQR = 372;
 
 - (BOOL)start {
     if (_server.running) return YES;
-    if (!_server.page || ![_server startWithToken:self.token preferredPort:kPort]) { self.onStatus(L(@"Could not turn on the remote control")); return NO; }
+    if (!_server.files[@"/"] || ![_server startWithToken:self.token preferredPort:kPort]) { self.onStatus(L(@"Could not turn on the remote control")); return NO; }
     // Sem isto o sistema adormeceria o app em segundo plano e o celular ficaria sem resposta.
     _activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Remote control"];
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"remote"];

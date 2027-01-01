@@ -3,7 +3,8 @@
 /// Servidor HTTP do controle remoto. Só aceita clientes de endereços privados (rede local) e exige,
 /// em toda chamada /api/, o segredo que o celular recebe pelo QR code.
 @interface RemoteServer : NSObject
-@property (nonatomic, copy) NSData *page;                                   // HTML servido em /
+/// Arquivos públicos da página: caminho -> @[tipo, NSData]. Não contêm segredo.
+@property (nonatomic, copy) NSDictionary<NSString *, NSArray *> *files;
 @property (nonatomic, copy) NSDictionary *(^onState)(void);                 // chamados na fila principal
 @property (nonatomic, copy) NSArray *(^onList)(void);
 @property (nonatomic, copy) void (^onCommand)(NSString *cmd, id value);

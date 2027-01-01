@@ -2,6 +2,7 @@
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10252e"><meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>MiniTube</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -20,7 +21,6 @@ input[type=range]{width:100%;accent-color:#25c4b4;height:32px;margin:0}
 .row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1}
 #toggle{background:#17a093;flex:1.5}
 .vol{align-items:center}.vol svg{flex:0 0 24px}
-.opts button{font-size:14px;padding:0 6px}
 ul{list-style:none;margin:0;padding:8px 8px max(20px,env(safe-area-inset-bottom))}
 li button{width:100%;text-align:left;justify-content:flex-start;background:none;padding:7px;gap:12px;align-items:flex-start}
 li button[aria-current=true]{background:#1d4a50}
@@ -35,12 +35,12 @@ li small{color:#9db4bb}
 <div class="time"><span id="pos">0:00</span><span id="dur"></span></div>
 <div class="row">
 <button id="prev"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
-<button id="back">−10</button>
+<button id="back"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 5v14L2 12zM22 5v14l-10-7z"/></svg></button>
 <button id="toggle"><svg viewBox="0 0 24 24"><path id="tp" d="M7 4v16l13-8z"/></svg></button>
-<button id="fwd">+10</button>
+<button id="fwd"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 5v14l10-7zM12 5v14l10-7z"/></svg></button>
 <button id="next"><svg viewBox="0 0 24 24"><path d="M16.500 5H19v14h-2.500zM4 5v14l11-7z"/></svg></button></div>
 <div class="row vol"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9zM16 8a5 5 0 0 1 0 8z"/></svg><input type="range" id="vol" min="0" max="100" value="100"></div>
-<div class="row opts"><button id="full"></button><button id="auto"></button><button id="side"></button></div>
+<div class="row opts"><button id="full"><svg viewBox="0 0 24 24"><path id="fp" fill-rule="evenodd" d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></svg></button><button id="auto"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 5h13v2H3zM3 10h13v2H3zM3 15h8v2H3zM14 13v8l7-4z"/></svg></button><button id="side"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4h20v14H2zM4 6v10h9V6zM15 7v2h5V7zM15 10v2h5v-2zM15 13v2h5v-2zM8 20h8v1.500H8z"/></svg></button></div>
 </header><ul id="list"></ul>
 <script>
 'use strict';
@@ -50,8 +50,7 @@ en:{q:'Search or paste a URL',go:'Search',prev:'Previous',back:'Back 10 seconds'
 // O Intl segue o idioma do navegador; navigator.language pode trazer só a preferência de sites.
 const lang=(Intl.DateTimeFormat().resolvedOptions().locale||navigator.language||'en').slice(0,2),t=T[lang]||T.en,$=i=>document.getElementById(i);
 document.documentElement.lang=T[lang]?lang:'en';
-for(const i of['go','prev','back','toggle','fwd','next','seek','vol','q'])$(i).setAttribute('aria-label',t[i]);
-for(const i of['full','auto','side'])$(i).textContent=t[i];
+for(const i of['go','prev','back','toggle','fwd','next','seek','vol','q','full','auto','side']){$(i).setAttribute('aria-label',t[i]);$(i).title=t[i]}
 $('q').placeholder=t.q;
 // O segredo chega depois do # no QR; guarda e tira da barra de endereço.
 let token='';const store=v=>{try{if(v)localStorage.token=v;return localStorage.token||''}catch(e){return v||''}};
@@ -67,6 +66,7 @@ function fail(e){$('msg').textContent=e.message==='pair'?t.pair:t.off}
 async function show(s){
   $('title').textContent=s.title||t.none;$('msg').textContent=s.status||'';
   $('tp').setAttribute('d',s.playing?'M6 4h4.500v16H6zM13.500 4H18v16h-4.500z':'M7 4v16l13-8z');
+  $('fp').setAttribute('d',s.full?'M5 16h3v3h2v-5H5zM8 8H5v2h5V5H8zM14 19h2v-3h3v-2h-5zM16 8V5h-2v5h5V8z':'M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z');
   $('seek').disabled=!(s.dur>0);
   if(dragging!=='seek'){$('seek').max=Math.max(1,Math.floor(s.dur));$('seek').value=s.pos;$('pos').textContent=clock(s.pos)}
   $('dur').textContent=s.dur>0?clock(s.dur):'';

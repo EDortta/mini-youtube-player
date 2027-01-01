@@ -104,7 +104,7 @@ enum { kMaxRequest = 16384, kMaxClients = 16 };
 static void Reply(int fd, int code, NSString *type, NSData *body) {
     NSString *reason = code == 200 ? @"OK" : code == 401 ? @"Unauthorized" : code == 404 ? @"Not Found" : @"Bad Request";
     NSString *h = [NSString stringWithFormat:@"HTTP/1.1 %d %@\r\nContent-Type: %@\r\nContent-Length: %lu\r\nConnection: close\r\nCache-Control: no-store\r\n"
-        "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; img-src https://i.ytimg.com; "
+        "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; img-src 'self' https://i.ytimg.com; manifest-src 'self'; "
         "style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n",
         code, reason, type, (unsigned long)body.length];
     NSMutableData *d = [[h dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
@@ -153,7 +153,8 @@ static BOOL Same(NSString *a, NSString *b) { // tempo constante
     BOOL get = [req[0] isEqualToString:@"GET"], post = [req[0] isEqualToString:@"POST"];
     NSString *path = [req[1] componentsSeparatedByString:@"?"].firstObject;
 
-    if (get && [path isEqualToString:@"/"]) { Reply(fd, 200, @"text/html; charset=utf-8", self.page); return; }
+    NSArray *file = get ? self.files[path] : nil;
+    if (file) { Reply(fd, 200, file[0], file[1]); return; }
     if (![path hasPrefix:@"/api/"]) { Reply(fd, 404, @"text/plain", nil); return; }
     NSString *token;
     @synchronized (self) { token = _token; }

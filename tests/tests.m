@@ -76,7 +76,7 @@ static void remote(void) {
     ok(t.length == 32 && ![t isEqualToString:t2], @"segredo");
     RemoteServer *r = [RemoteServer new];
     __block NSString *cmd = nil; __block id val = nil; __block int seen = 0;
-    r.page = [@"<html>" dataUsingEncoding:4];
+    r.files = @{@"/": @[@"text/html", [@"<html>" dataUsingEncoding:4]]};
     r.onState = ^{ return @{@"title": @"ã"}; }; r.onList = ^{ return @[@{@"id": @"x"}]; };
     r.onCommand = ^(NSString *c, id v) { cmd = c; val = v; }; r.onClient = ^{ seen++; };
     ok([r startWithToken:t preferredPort:0] && r.running && r.port, @"servidor liga");
@@ -88,7 +88,7 @@ static void remote(void) {
     ok(http(r, @"POST", @"/api/cmd", t, @"{\"cmd\":\"pair\"}", NULL) == 200 && seen == 1 && !cmd, @"ler o QR avisa o app");
     ok(http(r, @"GET", @"/api/list", t, nil, &j) == 200 && [j count] == 1, @"lista");
     ok(http(r, @"POST", @"/api/cmd", t, @"{\"cmd\":\"open\",\"value\":\"sá\"}", &j) == 200 && [cmd isEqualToString:@"open"] && [val isEqualToString:@"sá"], @"comando");
-    ok(http(r, @"POST", @"/api/cmd", t, @"lixo", NULL) == 400 && http(r, @"GET", @"/etc/passwd", t, nil, NULL) == 404, @"pedidos invalidos");
+    ok(http(r, @"POST", @"/api/cmd", t, @"lixo", NULL) == 400 && http(r, @"GET", @"/etc/passwd", t, nil, NULL) == 404 && http(r, @"GET", @"/../client.json", nil, nil, NULL) == 404, @"pedidos invalidos");
     ok(http(r, @"POST", @"/api/cmd", t, [@"" stringByPaddingToLength:20000 withString:@"x" startingAtIndex:0], NULL) != 200, @"corpo grande demais");
     [r startWithToken:t2 preferredPort:0];
     ok(http(r, @"GET", @"/api/state", t, nil, NULL) == 401 && http(r, @"GET", @"/api/state", t2, nil, NULL) == 200, @"desconectar celulares troca o segredo");

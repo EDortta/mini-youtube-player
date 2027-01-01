@@ -5,6 +5,7 @@
 A light YouTube player for old Macs on which the browser stutters. It is a small native app (Objective-C, AVPlayer) with no web engine and no dependencies.
 
 - Plays videos and playlists from a pasted URL, or from a search, with thumbnails and autoplay.
+- Audio tracks (original or dubbed) and captions, with adjustable size, color, background and position.
 - Copies the video's URL, from the start or at the current position.
 - Full screen with bars that appear only under the mouse.
 - Optional remote control from a phone on the same network, paired by QR code.

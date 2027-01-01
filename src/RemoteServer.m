@@ -164,6 +164,7 @@ static BOOL Same(NSString *a, NSString *b) { // tempo constante
     __block id out = nil;
     if (get && [path isEqualToString:@"/api/state"]) dispatch_sync(dispatch_get_main_queue(), ^{ out = self.onState(); });
     else if (get && [path isEqualToString:@"/api/list"]) dispatch_sync(dispatch_get_main_queue(), ^{ out = self.onList(); });
+    else if (get && [path isEqualToString:@"/api/tracks"]) dispatch_sync(dispatch_get_main_queue(), ^{ out = self.onTracks(); });
     else if (post && [path isEqualToString:@"/api/cmd"]) {
         id j = [NSJSONSerialization JSONObjectWithData:[in subdataWithRange:NSMakeRange(NSMaxRange(end), need - NSMaxRange(end))] options:0 error:NULL];
         NSString *cmd = [j isKindOfClass:NSDictionary.class] ? j[@"cmd"] : nil;

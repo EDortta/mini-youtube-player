@@ -7,6 +7,7 @@
 @property (nonatomic, copy) NSDictionary<NSString *, NSArray *> *files;
 @property (nonatomic, copy) NSDictionary *(^onState)(void);                 // chamados na fila principal
 @property (nonatomic, copy) NSArray *(^onList)(void);
+@property (nonatomic, copy) NSDictionary *(^onTracks)(void);                // faixas de áudio e legendas
 @property (nonatomic, copy) void (^onCommand)(NSString *cmd, id value);
 @property (nonatomic, copy) void (^onClient)(void);                         // um celular acabou de ler o QR code
 @property (nonatomic, readonly) BOOL running;

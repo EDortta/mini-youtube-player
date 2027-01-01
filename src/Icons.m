@@ -28,6 +28,13 @@ NSImage *IconImage(Icon icon) {
             case IconPhone:
                 p = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(4.5, 2.5, 7, 11) xRadius:1.5 yRadius:1.5]; p.lineWidth = 1.5; [p stroke];
                 NSRectFill(NSMakeRect(7, 4.5, 2, 1.2)); break;
+            case IconCaptions:
+                p = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(1.25, 2.75, 13.5, 10.5) xRadius:2 yRadius:2]; p.lineWidth = 1.5; [p stroke];
+                for (int i = 0; i < 2; i++) {
+                    p = Stroke(1.4);
+                    [p appendBezierPathWithArcWithCenter:NSMakePoint(5.8 + 4.8 * i, 8) radius:1.8 startAngle:55 endAngle:305]; [p stroke];
+                }
+                break;
             case IconPerson:
                 [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(5, 8, 6, 6.5)] fill];
                 p = [NSBezierPath bezierPath];

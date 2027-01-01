@@ -5,6 +5,7 @@
 Um player de YouTube leve para Macs antigos, nos quais o navegador engasga. É um app nativo pequeno (Objective-C, AVPlayer), sem navegador embutido e sem dependências.
 
 - Toca vídeos e listas a partir de uma URL colada ou de uma pesquisa, com miniaturas e auto-play.
+- Faixas de áudio (original ou dublada) e legendas, com tamanho, cor, fundo e posição ajustáveis.
 - Copia a URL do vídeo, do início ou da posição atual.
 - Tela cheia com barras que só aparecem sob o mouse.
 - Controle remoto opcional por um celular na mesma rede, pareado por QR code.

@@ -37,7 +37,7 @@ $(BUNDLE)/Contents/MacOS/$(APP): $(SRC) $(wildcard src/*.h) Info.plist
 
 test:
 	mkdir -p build
-	clang $(CFLAGS) -DTESTING tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m src/GAccount.m src/RemoteServer.m -o build/tests -framework Foundation -framework Security
+	clang $(CFLAGS) -DTESTING tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m src/YTCaptions.m src/GAccount.m src/RemoteServer.m -o build/tests -framework Foundation -framework Security
 	tests/run.sh ./build/tests
 
 # App de teste: fala só com o Google simulado, com chaveiro e preferências próprios.

@@ -3,6 +3,8 @@
 #import <sys/resource.h>
 #import "YTLink.h"
 #import "YTStream.h"
+#import "YTCaptions.h"
+#import "CaptionView.h"
 #import "YTList.h"
 #import "Sidebar.h"
 #import "Icons.h"
@@ -63,6 +65,12 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     AVPlayer *_player;
     AVPlayerItem *_item;
     YTStream *_stream;
+    CaptionView *_caption;
+    YTCaptions *_cues;              // da legenda atual; nil = desligada ou ainda carregando
+    NSString *_captionID, *_audioID;
+    id _captionTimer;               // observador do AVPlayer; só existe com legenda
+    NSButton *_ccButton;
+    NSUInteger _tracksVersion;      // muda a cada vídeo, para o celular recarregar as faixas
     NSString *_videoID, *_playlist;
     double _pendingStart;   // posição a aplicar quando o item ficar pronto
     NSUInteger _request, _listRequest; // descartam respostas de pedidos antigos
@@ -113,14 +121,14 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 }
 
 - (void)buildWindow {
-    const CGFloat W = 860, H = 584, top = kTop, bottom = kBottom;
+    const CGFloat W = 906, H = 584, top = kTop, bottom = kBottom;
     _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, W, H)
         styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask | NSResizableWindowMask
         backing:NSBackingStoreBuffered defer:NO];
     _window.title = @"MiniTube";
     _window.releasedWhenClosed = NO;
     _window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
-    _window.contentMinSize = NSMakeSize(860, 360);
+    _window.contentMinSize = NSMakeSize(W, 360);
     _window.delegate = self;
     NSView *c = _window.contentView;
 
@@ -144,6 +152,11 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     __weak App *weakSelf = self;
     _video.onClick = ^{ [weakSelf togglePlay:nil]; };
     [c addSubview:_video];
+    _caption = [[CaptionView alloc] initWithFrame:NSZeroRect];
+    _caption.style = [self captionStyle];
+    [_video addSubview:_caption];
+    _video.postsFrameChangedNotifications = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(layoutCaption) name:NSViewFrameDidChangeNotification object:_video];
     _side = [[Sidebar alloc] initWithFrame:NSMakeRect(W - 270, bottom, 270, H - top - bottom)];
     _side.autoresizingMask = NSViewMinXMargin | NSViewHeightSizable;
     _side.hidden = YES;
@@ -190,14 +203,17 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     _sideButton.enabled = NO;
     _autoButton = [self button:@"Auto" icon:IconImage(IconNext) action:@selector(toggleAuto:) tip:L(@"Autoplay: when a video ends, play the next one in the list") x:584 width:80 in:ctl];
     _autoButton.enabled = NO;
-    [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:L(@"Full screen (double-click the video)") x:660 width:50 in:ctl];
-    _status = [self label:NSMakeRect(714, 11, W - 720, 18) in:ctl];
+    _ccButton = [self button:@"" icon:IconImage(IconCaptions) action:@selector(tracksMenu:) tip:L(@"Audio track and captions (C turns captions on and off)") x:660 width:50 in:ctl];
+    [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:L(@"Full screen (double-click the video)") x:706 width:50 in:ctl];
+    _status = [self label:NSMakeRect(760, 11, W - 766, 18) in:ctl];
     _status.autoresizingMask = NSViewWidthSizable;
     _status.lineBreakMode = NSLineBreakByTruncatingTail;
     _status.textColor = NSColor.secondaryLabelColor;
 
     [_window center];
     [_window setFrameAutosaveName:@"main"];
+    NSSize size = _window.contentView.bounds.size; // tamanho salvo por uma versão com menos botões
+    if (size.width < W) [_window setContentSize:NSMakeSize(W, size.height)];
 }
 
 - (void)buildMenu {
@@ -226,7 +242,7 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"quality": @480, @"volume": @1, @"autoList": @YES}];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"quality": @480, @"volume": @1, @"autoList": @YES, @"ccSize": @1, @"ccBack": @1}];
     _autoSearch = [NSUserDefaults.standardUserDefaults boolForKey:@"autoSearch"];
     _autoList = [NSUserDefaults.standardUserDefaults boolForKey:@"autoList"];
     NSDictionary *env = NSProcessInfo.processInfo.environment;
@@ -246,6 +262,7 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     _remote.onChange = ^(BOOL on) { [me remoteChanged:on]; };
     _remote.server.onState = ^{ return [me remoteState]; };
     _remote.server.onList = ^{ return [me remoteList]; };
+    _remote.server.onTracks = ^{ return [me remoteTracks]; };
     _remote.server.onCommand = ^(NSString *c, id v) { [me remoteCommand:c value:v]; };
     [_remote resume];
     if (test && env[@"MINITUBE_QUALITY"]) [_quality selectItemWithTag:[env[@"MINITUBE_QUALITY"] integerValue]];
@@ -256,8 +273,10 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     [_player addObserver:self forKeyPath:@"rate" options:0 context:NULL];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSKeyDownMask handler:^NSEvent *(NSEvent *e) { return [weakSelf key:e]; }];
 
-    [_window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+#ifdef TESTING
+    if (env[@"MINITUBE_BEHIND"]) [_window orderBack:nil]; else // não atrapalha quem está usando o computador
+#endif
+    { [_window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; }
     for (NSUInteger i = 1; i < NSProcessInfo.processInfo.arguments.count; i++) {
         NSString *a = NSProcessInfo.processInfo.arguments[i];
         if ([a hasPrefix:@"-"]) i++; // preferência do sistema, ex.: -AppleLanguages "(es)"
@@ -283,6 +302,7 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     if (e.modifierFlags & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask)) return e;
     switch (e.keyCode) {
         case 49: if (!e.isARepeat) [self togglePlay:nil]; return nil;
+        case 8: if (!e.isARepeat) [self toggleCaptions]; return nil; // C
         case 123: [self back:nil]; return nil;
         case 124: [self forward:nil]; return nil;
     }
@@ -364,12 +384,21 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 - (NSDictionary *)remoteState {
     return @{@"title": _videoID ? _window.title : @"", @"pos": @([self position]), @"dur": @([self duration]), @"playing": @([self playing]),
              @"volume": @(_player.volume), @"full": @(_fullScreen), @"auto": @([self autoplay]), @"side": @(!_side.hidden), @"status": _status.stringValue,
-             @"count": @(_side.items.count), @"current": @(_side.current), @"version": @(_listVersion)};
+             @"count": @(_side.items.count), @"current": @(_side.current), @"version": @(_listVersion),
+             @"tracks": @(_tracksVersion), @"audio": _audioID ?: @"", @"cc": _captionID ?: @"", @"style": [self captionStyle]};
 }
 - (NSArray *)remoteList {
     NSMutableArray *a = [NSMutableArray array];
     for (YTItem *i in _side.items) [a addObject:@{@"id": i.videoID, @"title": i.title, @"channel": i.channel, @"length": i.length}];
     return a;
+}
+- (NSDictionary *)remoteTracks {
+    NSArray *(^list)(NSArray *) = ^(NSArray *tracks) {
+        NSMutableArray *a = [NSMutableArray array];
+        for (YTTrack *t in tracks) [a addObject:@{@"id": t.ID, @"name": t.name}];
+        return a;
+    };
+    return @{@"audio": list(_stream.audio), @"cc": list(_stream.captions)};
 }
 - (void)remoteCommand:(NSString *)c value:(id)v {
     double n = [v isKindOfClass:NSNumber.class] ? [v doubleValue] : 0;
@@ -382,6 +411,11 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     else if ([c isEqualToString:@"next"]) [self playItem:_side.current + 1];
     else if ([c isEqualToString:@"prev"]) [self playItem:_side.current - 1];
     else if ([c isEqualToString:@"auto"]) { if (_side.items.count) [self toggleAuto:nil]; }
+    else if ([c isEqualToString:@"audio"]) { if ([v isKindOfClass:NSString.class]) [self selectAudio:[YTTrack in:_stream.audio ID:v]]; }
+    else if ([c isEqualToString:@"cc"]) { if ([v isKindOfClass:NSString.class] && _stream) [self selectCaption:[YTTrack in:_stream.captions ID:v]]; }
+    else if ([c isEqualToString:@"ccstyle"]) {
+        if ([v isKindOfClass:NSDictionary.class]) for (id k in v) if ([v[k] isKindOfClass:NSNumber.class]) [self setCaptionStyle:k to:[v[k] integerValue]];
+    }
     else if ([c isEqualToString:@"side"]) [self toggleSide:nil];
     else if ([c isEqualToString:@"full"]) {
         [NSApp activateIgnoringOtherApps:YES];
@@ -463,6 +497,7 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     BOOL hideTop = now - _barSeen > 0.8, hideBottom = now - _ctlSeen > 0.8;
     if (_bar.hidden != hideTop) _bar.hidden = hideTop;
     if (_ctl.hidden != hideBottom) _ctl.hidden = hideBottom;
+    if (_cues) [self layoutCaption]; // sai de baixo da barra que aparecer
 }
 - (void)windowWillEnterFullScreen:(NSNotification *)n { [self setFull:YES]; }
 - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { [self setFull:NO]; }
@@ -490,6 +525,8 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 - (void)load:(NSString *)videoID at:(double)start play:(BOOL)play {
     NSUInteger req = ++_request;
     [self setItem:nil];
+    [self loadCaption:nil];
+    _audioID = nil; _tracksVersion++;
     _videoID = videoID; _stream = nil; _wantsPlay = play; _loading = YES;
     [self rateChanged];
     _status.stringValue = L(@"Loading…");
@@ -498,12 +535,16 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
         if (!stream) { [self giveUp:error]; return; }
         self->_stream = stream;
         self->_window.title = stream.title;
+        NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+        self->_audioID = ([YTTrack in:stream.audio language:[u stringForKey:@"audioLang"]] ?: stream.audio.firstObject).ID;
+        self->_tracksVersion++;
+        if ([u boolForKey:@"cc"]) [self loadCaption:[YTTrack in:stream.captions language:[u stringForKey:@"ccLang"]]];
         [self startAt:start];
     }];
 }
 
 - (void)startAt:(double)start {
-    NSString *playlist = [YTStream playlistFromMaster:_stream.master maxHeight:_quality.selectedTag];
+    NSString *playlist = [YTStream playlistFromMaster:_stream.master maxHeight:_quality.selectedTag audio:_audioID];
     if (!playlist) { [self giveUp:L(@"No H.264 version of this video")]; return; }
     _playlist = playlist;
     _pendingStart = start;
@@ -574,6 +615,115 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     _retried = YES;
     [self load:_videoID at:[self position] play:_wantsPlay];
 }
+
+#pragma mark Áudio e legendas
+
+static NSString *StyleKey(NSString *k) { return @{@"size": @"ccSize", @"color": @"ccColor", @"back": @"ccBack", @"top": @"ccTop"}[k]; }
+static NSInteger StyleCount(NSString *k) { return [@{@"size": @4, @"color": @4, @"back": @3, @"top": @2}[k] integerValue]; }
+
+- (NSDictionary *)captionStyle {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (NSString *k in @[@"size", @"color", @"back", @"top"])
+        d[k] = @(MAX(0, MIN(StyleCount(k) - 1, [NSUserDefaults.standardUserDefaults integerForKey:StyleKey(k)])));
+    return d;
+}
+- (void)setCaptionStyle:(NSString *)key to:(NSInteger)value {
+    if (!StyleKey(key) || value < 0 || value >= StyleCount(key)) return;
+    [NSUserDefaults.standardUserDefaults setInteger:value forKey:StyleKey(key)];
+    _caption.style = [self captionStyle];
+    [self layoutCaption];
+}
+
+// A preferência é pelo idioma, e vale para os próximos vídeos; a faixa original fica como "nenhuma".
+- (void)selectAudio:(YTTrack *)t {
+    if (!t || [t.ID isEqualToString:_audioID]) return;
+    [NSUserDefaults.standardUserDefaults setObject:t.original ? @"" : t.language forKey:@"audioLang"];
+    _audioID = t.ID;
+    _status.stringValue = L(@"Loading…");
+    if (!_loading) _wantsPlay = [self playing];
+    [self startAt:[self position]];
+}
+- (void)selectCaption:(YTTrack *)t {
+    [NSUserDefaults.standardUserDefaults setBool:t != nil forKey:@"cc"];
+    if (t) [NSUserDefaults.standardUserDefaults setObject:t.language forKey:@"ccLang"];
+    [self loadCaption:t];
+}
+- (void)toggleCaptions {
+    if (!_stream) return;
+    if (_captionID) { [self selectCaption:nil]; return; }
+    NSArray *all = _stream.captions;
+    if (!all.count) { _status.stringValue = L(@"This video has no captions"); return; }
+    [self selectCaption:[YTTrack in:all language:[NSUserDefaults.standardUserDefaults stringForKey:@"ccLang"]] ?: [YTTrack in:all language:YTLanguage()] ?: all[0]];
+}
+- (void)loadCaption:(YTTrack *)t {
+    [self setCues:nil];
+    _captionID = t.ID;
+    [self mark:_ccButton icon:IconImage(IconCaptions) on:t != nil];
+    if (!t) return;
+    NSUInteger req = _request;
+    [YTStream loadCaption:t completion:^(NSData *d, NSString *error) {
+        if (req != self->_request || ![t.ID isEqualToString:self->_captionID]) return;
+        YTCaptions *c = error ? nil : [YTCaptions captionsFromJSON:d];
+        if (c) { [self setCues:c]; return; }
+        self->_captionID = nil;
+        [self mark:self->_ccButton icon:IconImage(IconCaptions) on:NO];
+        self->_status.stringValue = self->_status.toolTip = error ?: L(@"Captions unavailable");
+    }];
+}
+- (void)setCues:(YTCaptions *)c {
+    _cues = c;
+    if (_captionTimer) { [_player removeTimeObserver:_captionTimer]; _captionTimer = nil; }
+    __weak App *me = self;
+    if (c) _captionTimer = [_player addPeriodicTimeObserverForInterval:CMTimeMake(1, 10) queue:dispatch_get_main_queue() usingBlock:^(CMTime t) { [me updateCaption]; }];
+    [self updateCaption];
+}
+- (void)updateCaption {
+    NSString *t = _loading ? nil : [_cues textAt:[self position]];
+    if (t == _caption.text || [t isEqualToString:_caption.text]) return;
+    _caption.text = t;
+    [self layoutCaption];
+}
+- (void)layoutCaption {
+    NSRect all = _video.bounds, r = NSIntersectionRect(all, _video.playerLayer.videoRect);
+    if (r.size.height < 40) r = all;
+    CGFloat low = _fullScreen && !_ctl.hidden ? MAX(0, kBottom - NSMinY(r)) : 0, high = _fullScreen && !_bar.hidden ? MAX(0, kTop - (NSMaxY(all) - NSMaxY(r))) : 0;
+    [_caption layoutInRect:r insetBottom:low top:high];
+}
+
+- (void)tracksMenu:(NSButton *)b {
+    NSMenu *m = [NSMenu new];
+    NSMenu *(^sub)(NSString *) = ^(NSString *title) {
+        NSMenuItem *i = [m addItemWithTitle:title action:nil keyEquivalent:@""];
+        i.submenu = [NSMenu new];
+        i.submenu.autoenablesItems = NO;
+        return i.submenu;
+    };
+    NSMenuItem *(^add)(NSMenu *, NSString *, SEL, id, BOOL) = ^(NSMenu *to, NSString *title, SEL a, id value, BOOL on) {
+        NSMenuItem *i = [to addItemWithTitle:title action:a keyEquivalent:@""];
+        i.target = self; i.representedObject = value; i.state = on ? NSOnState : NSOffState;
+        return i;
+    };
+    NSMenu *s = sub(L(@"Audio track"));
+    for (YTTrack *t in _stream.audio) add(s, t.name, @selector(pickAudio:), t, [t.ID isEqualToString:_audioID]);
+    if (!s.numberOfItems) add(s, L(@"This video has a single track"), nil, nil, NO).enabled = NO;
+    s = sub(L(@"Captions"));
+    if (_stream.captions.count) add(s, L(@"Off"), @selector(pickCaption:), nil, !_captionID);
+    for (YTTrack *t in _stream.captions) add(s, t.name, @selector(pickCaption:), t, [t.ID isEqualToString:_captionID]);
+    if (!s.numberOfItems) add(s, L(@"This video has no captions"), nil, nil, NO).enabled = NO;
+    [m addItem:NSMenuItem.separatorItem];
+    NSDictionary *now = [self captionStyle];
+    for (NSArray *o in @[@[@"size", L(@"Caption size"), L(@"Small"), L(@"Medium"), L(@"Large"), L(@"Very large")],
+                         @[@"color", L(@"Caption color"), L(@"White"), L(@"Yellow"), L(@"Green"), L(@"Cyan")],
+                         @[@"back", L(@"Caption background"), L(@"None, with outline"), L(@"Translucent"), L(@"Solid")],
+                         @[@"top", L(@"Caption position"), L(@"Bottom"), L(@"Top")]]) {
+        s = sub(o[1]);
+        for (NSUInteger i = 2; i < o.count; i++) add(s, o[i], @selector(pickStyle:), @[o[0], @(i - 2)], [now[o[0]] unsignedIntegerValue] == i - 2);
+    }
+    [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(b.bounds) + 4) inView:b];
+}
+- (void)pickAudio:(NSMenuItem *)i { [self selectAudio:i.representedObject]; }
+- (void)pickCaption:(NSMenuItem *)i { [self selectCaption:i.representedObject]; }
+- (void)pickStyle:(NSMenuItem *)i { [self setCaptionStyle:i.representedObject[0] to:[i.representedObject[1] integerValue]]; }
 
 #pragma mark Controles
 

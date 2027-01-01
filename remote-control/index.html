@@ -21,6 +21,12 @@ input[type=range]{width:100%;accent-color:#25c4b4;height:32px;margin:0}
 .row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1}
 #toggle{background:#17a093;flex:1.5}
 .vol{align-items:center}.vol svg{flex:0 0 24px}
+#cfg{margin-top:10px;border-top:1px solid #2c4f5b;padding-top:2px}#cfg .row{align-items:center}#cfg .row>svg{flex:0 0 24px}
+#cfg[hidden]{display:none}header.open{position:static}
+select{min-width:0;font:inherit;color:inherit;background:#22404b;border:0;border-radius:12px;min-height:46px;padding:0 12px}select:disabled{opacity:.5}
+#demo{height:88px;margin-top:10px;border-radius:12px;background:linear-gradient(120deg,#5b7f8c,#c9b48a 60%,#3d5a45);display:flex;justify-content:center;align-items:flex-end;padding:8px}
+#demo span{padding:.1em .5em;border-radius:.2em;font-weight:500;line-height:1.25}
+.dot{width:22px;height:22px;border-radius:50%}
 ul{list-style:none;margin:0;padding:8px 8px max(20px,env(safe-area-inset-bottom))}
 li button{width:100%;text-align:left;justify-content:flex-start;background:none;padding:7px;gap:12px;align-items:flex-start}
 li button[aria-current=true]{background:#1d4a50}
@@ -40,17 +46,23 @@ li small{color:#9db4bb}
 <button id="fwd"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 5v14l10-7zM12 5v14l10-7z"/></svg></button>
 <button id="next"><svg viewBox="0 0 24 24"><path d="M16.500 5H19v14h-2.500zM4 5v14l11-7z"/></svg></button></div>
 <div class="row vol"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9zM16 8a5 5 0 0 1 0 8z"/></svg><input type="range" id="vol" min="0" max="100" value="100"></div>
-<div class="row opts"><button id="full"><svg viewBox="0 0 24 24"><path id="fp" fill-rule="evenodd" d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></svg></button><button id="auto"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 5h13v2H3zM3 10h13v2H3zM3 15h8v2H3zM14 13v8l7-4z"/></svg></button><button id="side"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4h20v14H2zM4 6v10h9V6zM15 7v2h5V7zM15 10v2h5v-2zM15 13v2h5v-2zM8 20h8v1.500H8z"/></svg></button></div>
+<div class="row opts"><button id="full"><svg viewBox="0 0 24 24"><path id="fp" fill-rule="evenodd" d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></svg></button><button id="auto"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 5h13v2H3zM3 10h13v2H3zM3 15h8v2H3zM14 13v8l7-4z"/></svg></button><button id="side"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4h20v14H2zM4 6v10h9V6zM15 7v2h5V7zM15 10v2h5v-2zM15 13v2h5v-2zM8 20h8v1.500H8z"/></svg></button><button id="ccb"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 6v12h16V6zM6 9h5v2H8v2h3v2H6zM13 9h5v2h-3v2h3v2h-5z"/></svg></button></div>
+<div id="cfg" hidden>
+<div class="row"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 9v6h4l6 5V4L7 9zM16 8a5 5 0 0 1 0 8z"/></svg><select id="aud"></select></div>
+<div class="row"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 6v12h16V6zM6 9h5v2H8v2h3v2H6zM13 9h5v2h-3v2h3v2h-5z"/></svg><select id="sub"></select></div>
+<div id="demo"><span></span></div>
+<div class="row" id="s-size"></div><div class="row" id="s-color"></div><div class="row" id="s-back"></div><div class="row" id="s-top"></div>
+</div>
 </header><ul id="list"></ul>
 <script>
 'use strict';
-const T={pt:{q:'Pesquisar ou colar URL',go:'Pesquisar',prev:'Anterior',back:'Voltar 10 segundos',toggle:'Tocar ou pausar',fwd:'Avançar 10 segundos',next:'Próximo',full:'Tela cheia',auto:'Auto-play',side:'Lista na tela',seek:'Posição',vol:'Volume',off:'Sem conexão com o iMac',pair:'Leia o QR code de novo no MiniTube',none:'Nada tocando'},
-es:{q:'Buscar o pegar una URL',go:'Buscar',prev:'Anterior',back:'Retroceder 10 segundos',toggle:'Reproducir o pausar',fwd:'Adelantar 10 segundos',next:'Siguiente',full:'Pantalla completa',auto:'Auto-play',side:'Lista en pantalla',seek:'Posición',vol:'Volumen',off:'Sin conexión con la iMac',pair:'Escaneá de nuevo el código QR en MiniTube',none:'Nada en reproducción'},
-en:{q:'Search or paste a URL',go:'Search',prev:'Previous',back:'Back 10 seconds',toggle:'Play or pause',fwd:'Forward 10 seconds',next:'Next',full:'Full screen',auto:'Autoplay',side:'List on screen',seek:'Position',vol:'Volume',off:'No connection to the iMac',pair:'Scan the QR code in MiniTube again',none:'Nothing playing'}};
+const T={pt:{q:'Pesquisar ou colar URL',go:'Pesquisar',prev:'Anterior',back:'Voltar 10 segundos',toggle:'Tocar ou pausar',fwd:'Avançar 10 segundos',next:'Próximo',full:'Tela cheia',auto:'Auto-play',side:'Lista na tela',seek:'Posição',vol:'Volume',off:'Sem conexão com o iMac',pair:'Leia o QR code de novo no MiniTube',none:'Nada tocando',ccb:'Áudio e legendas',aud:'Faixa de áudio',sub:'Legendas',noff:'Sem legenda',one:'Faixa única',nocc:'Sem legendas neste vídeo',demo:'Exemplo de legenda',size:['Letra pequena','Letra média','Letra grande','Letra muito grande'],color:['Branco','Amarelo','Verde','Ciano'],back:['Sem fundo, com contorno','Fundo translúcido','Fundo sólido'],top:['Embaixo','Em cima']},
+es:{q:'Buscar o pegar una URL',go:'Buscar',prev:'Anterior',back:'Retroceder 10 segundos',toggle:'Reproducir o pausar',fwd:'Adelantar 10 segundos',next:'Siguiente',full:'Pantalla completa',auto:'Auto-play',side:'Lista en pantalla',seek:'Posición',vol:'Volumen',off:'Sin conexión con la iMac',pair:'Escaneá de nuevo el código QR en MiniTube',none:'Nada en reproducción',ccb:'Audio y subtítulos',aud:'Pista de audio',sub:'Subtítulos',noff:'Sin subtítulos',one:'Pista única',nocc:'Este video no tiene subtítulos',demo:'Ejemplo de subtítulo',size:['Letra chica','Letra mediana','Letra grande','Letra muy grande'],color:['Blanco','Amarillo','Verde','Cian'],back:['Sin fondo, con contorno','Fondo translúcido','Fondo sólido'],top:['Abajo','Arriba']},
+en:{q:'Search or paste a URL',go:'Search',prev:'Previous',back:'Back 10 seconds',toggle:'Play or pause',fwd:'Forward 10 seconds',next:'Next',full:'Full screen',auto:'Autoplay',side:'List on screen',seek:'Position',vol:'Volume',off:'No connection to the iMac',pair:'Scan the QR code in MiniTube again',none:'Nothing playing',ccb:'Audio and captions',aud:'Audio track',sub:'Captions',noff:'Captions off',one:'Single track',nocc:'No captions in this video',demo:'Sample caption',size:['Small text','Medium text','Large text','Very large text'],color:['White','Yellow','Green','Cyan'],back:['No background, with outline','Translucent background','Solid background'],top:['Bottom','Top']}};
 // O Intl segue o idioma do navegador; navigator.language pode trazer só a preferência de sites.
 const lang=(Intl.DateTimeFormat().resolvedOptions().locale||navigator.language||'en').slice(0,2),t=T[lang]||T.en,$=i=>document.getElementById(i);
 document.documentElement.lang=T[lang]?lang:'en';
-for(const i of['go','prev','back','toggle','fwd','next','seek','vol','q','full','auto','side']){$(i).setAttribute('aria-label',t[i]);$(i).title=t[i]}
+for(const i of['go','prev','back','toggle','fwd','next','seek','vol','q','full','auto','side','ccb','aud','sub']){$(i).setAttribute('aria-label',t[i]);$(i).title=t[i]}
 $('q').placeholder=t.q;
 // O segredo chega depois do # no QR; guarda e tira da barra de endereço.
 let token='';const store=v=>{try{if(v)localStorage.token=v;return localStorage.token||''}catch(e){return v||''}};
@@ -73,8 +85,34 @@ async function show(s){
   if(dragging!=='vol')$('vol').value=Math.round(s.volume*100);
   for(const i of['full','auto','side'])$(i).setAttribute('aria-pressed',!!s[i]);
   $('auto').disabled=$('side').disabled=$('next').disabled=$('prev').disabled=!s.count;
+  await showTracks(s);
   if(s.version!==version){const items=await api('list');version=s.version;draw(items)}
   [...$('list').children].forEach((li,i)=>li.firstChild.setAttribute('aria-current',i===s.current));
+}
+// Áudio, legendas e estilo. O estilo fica guardado no MiniTube: muda aqui e lá ao mesmo tempo.
+const COLORS=['#fff','#ffe633','#66ff73','#66f2ff'],SIZES=[13,17,22,28];
+const icon=d=>{const n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');v.setAttribute('viewBox','0 0 24 24');p.setAttribute('fill-rule','evenodd');p.setAttribute('d',d);v.append(p);return v};
+const LETTER='M10.500 4h3l6 16h-3l-1.400-4H8.900l-1.400 4h-3zM12 7.500L9.800 13.500h4.400z';
+const FACE={size:i=>{const v=icon(LETTER);v.style.width=v.style.height=14+5*i+'px';return v},
+  color:i=>{const d=document.createElement('span');d.className='dot';d.style.background=COLORS[i];return d},
+  back:i=>{const v=icon(i?'M2 5h20v14H2z'+(i>1?'M6 11v2h12v-2z':''):'M2 5h20v14H2zM4 7v10h16V7z');if(i===1)v.style.opacity=.5;return v},
+  top:i=>icon('M2 4h20v16H2zM4 6v12h16V6z'+(i?'M7 8h10v2H7z':'M7 14h10v2H7z'))};
+for(const k in FACE)t[k].forEach((name,i)=>{const b=document.createElement('button');b.setAttribute('aria-label',name);b.title=name;b.append(FACE[k](i));b.onclick=()=>cmd('ccstyle',{[k]:i});$('s-'+k).append(b)});
+$('demo').firstChild.textContent=t.demo;
+let tracks=-1;
+function fill(el,list,first,empty){
+  const o=(v,n)=>{const e=document.createElement('option');e.value=v;e.textContent=n;return e};
+  el.disabled=!list.length;el.replaceChildren(...(list.length?[...(first?[o('',first)]:[]),...list.map(x=>o(x.id,x.name))]:[o('',empty)]))}
+async function showTracks(s){
+  $('ccb').setAttribute('aria-pressed',!!s.cc);
+  if($('cfg').hidden)return;
+  if(s.tracks!==tracks){const r=await api('tracks');tracks=s.tracks;fill($('aud'),r.audio,'',t.one);fill($('sub'),r.cc,t.noff,t.nocc)}
+  for(const[i,v]of[['aud',s.audio],['sub',s.cc]])if(document.activeElement!==$(i))$(i).value=v;
+  for(const k in FACE)[...$('s-'+k).children].forEach((b,i)=>b.setAttribute('aria-pressed',i===s.style[k]));
+  const d=$('demo').firstChild.style;
+  d.fontSize=SIZES[s.style.size]+'px';d.color=COLORS[s.style.color];d.background=['none','#0009','#000'][s.style.back];
+  d.textShadow=s.style.back?'none':'0 0 2px #000,0 0 2px #000,1px 1px 1px #000,-1px -1px 1px #000';
+  $('demo').style.alignItems=s.style.top?'flex-start':'flex-end';
 }
 function draw(items){
   $('list').replaceChildren(...items.map((v,i)=>{
@@ -94,6 +132,8 @@ $('f').onsubmit=e=>{e.preventDefault();const v=$('q').value.trim();if(v){$('q').
 $('toggle').onclick=()=>cmd('toggle');$('back').onclick=()=>cmd('skip',-10);$('fwd').onclick=()=>cmd('skip',10);
 $('prev').onclick=()=>cmd('prev');$('next').onclick=()=>cmd('next');
 for(const i of['full','auto','side'])$(i).onclick=()=>cmd(i);
+$('ccb').onclick=()=>{const h=$('cfg').hidden=!$('cfg').hidden;$('ccb').setAttribute('aria-expanded',!h);document.querySelector('header').classList.toggle('open',!h);poll()};
+for(const[i,c]of[['aud','audio'],['sub','cc']])$(i).onchange=()=>{const v=$(i).value;$(i).blur();cmd(c,v)};
 // Ao arrastar a posição, só salta ao soltar; o volume acompanha.
 $('seek').oninput=()=>{dragging='seek';$('pos').textContent=clock($('seek').value)};
 $('seek').onchange=()=>{cmd('seek',+$('seek').value).then(()=>dragging='')};

@@ -1,6 +1,6 @@
-// Abre a página do controle num Chrome em tamanho de celular e clica nos botões. uso: node remote_page.mjs URL pasta
+// Abre a página do controle num Chrome em tamanho de celular e clica nos botões. uso: node remote_page.mjs URL pasta [faixas]
 import { spawn } from 'node:child_process'; import { writeFileSync, mkdtempSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os';
-const [url, out] = process.argv.slice(2), dir = mkdtempSync(tmpdir() + '/mt-'), port = 9333, wait = ms => new Promise(r => setTimeout(r, ms));
+const [url, out, only] = process.argv.slice(2), dir = mkdtempSync(tmpdir() + '/mt-'), port = 9333, wait = ms => new Promise(r => setTimeout(r, ms));
 const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--lang=pt-BR', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 let bad = 0;
 try {
@@ -14,7 +14,8 @@ try {
   await cdp('Runtime.enable'); await cdp('Log.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await cdp('Page.navigate', { url });
-  await until('abre e esconde o segredo da barra', `location.hash===''&&$('title').textContent&&!$('msg').textContent`);
+  await until('abre e esconde o segredo da barra', `location.hash===''&&$('title').textContent&&![t.pair,t.off].includes($('msg').textContent)`);
+  if (only !== 'faixas') {
   await js(`$('q').value='falsa baiana roberta sá';$('f').requestSubmit()`);
   await until('pesquisa mostra 20 itens', `$('list').children.length===20`);
   await js(`$('list').children[0].firstChild.click()`);
@@ -32,6 +33,19 @@ try {
   await js(`$('toggle').click()`); await until('voltar a tocar', `$('tp').getAttribute('d').startsWith('M6')&&+$('seek').value>0`);
   await js(`$('toggle').click()`); await until('pausar', `$('tp').getAttribute('d').startsWith('M7')`);
   await js(`$('full').click()`); await until('tela cheia desliga', `$('full').getAttribute('aria-pressed')==='false'`);
+  }
+  // Vídeo com dublagens e legendas.
+  await js(`$('q').value='https://www.youtube.com/watch?v=aircAruvnKk&t=60';$('f').requestSubmit()`);
+  await until('abre video com varias faixas', `$('seek').max>600&&$('tp').getAttribute('d').startsWith('M6')&&+$('seek').value>=61`, 25);
+  await js(`$('ccb').click()`); await until('lista faixas; audio original', `$('aud').options.length>5&&$('aud').selectedIndex===0&&$('sub').options.length>10`);
+  const pick = (id, re) => js(`(()=>{const o=[...$('${id}').options].find(x=>${re}.test(x.value));$('${id}').value=o.value;$('${id}').onchange();return o.textContent})()`);
+  console.log('       legenda:', await pick('sub', '/^\\.pt/')); await until('legenda ligada', `$('ccb').getAttribute('aria-pressed')==='true'&&$('sub').value.startsWith('.pt')`);
+  for (const [k, i] of [['size', 2], ['color', 1], ['back', 0]]) await js(`$('s-${k}').children[${i}].click()`);
+  await until('estilo', `['size','color','back'].map(k=>[...$('s-'+k).children].findIndex(b=>b.getAttribute('aria-pressed')==='true')).join()==='2,1,0'`);
+  await wait(3000); await shot('faixas'); console.log('CAPTURA legenda');
+  console.log('       audio:', await pick('aud', '/^es/')); await until('dublagem toca da mesma posicao', `$('aud').value.startsWith('es')&&$('tp').getAttribute('d').startsWith('M6')&&!$('msg').textContent&&+$('seek').value>62&&+$('seek').value<140`, 25);
+  await until('legenda continua', `$('sub').value.startsWith('.pt')`);
+  await js(`$('sub').value='';$('sub').onchange()`); await until('legenda desligada', `$('ccb').getAttribute('aria-pressed')==='false'`);
   await js(`token='0'.repeat(32);poll()`); await until('segredo errado pede novo QR', `$('msg').textContent===t.pair`, 5);
   ws.close();
 } finally { ch.kill(); await wait(500); try { rmSync(dir, { recursive: true, force: true }); } catch {} }

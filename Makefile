@@ -2,19 +2,19 @@
 APP     = MiniTube
 BUNDLE  = build/$(APP).app
 CFLAGS  = -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations -mmacosx-version-min=10.11
-FW      = -framework Cocoa -framework AVFoundation -framework CoreMedia -framework QuartzCore -framework Security
-SRC     = src/main.m src/YTLink.m src/YTStream.m
+FW      = -framework Cocoa -framework AVFoundation -framework CoreMedia -framework QuartzCore -framework Security -framework ImageIO
+SRC     = $(wildcard src/*.m)
 
 all: $(BUNDLE)/Contents/MacOS/$(APP)
 
-$(BUNDLE)/Contents/MacOS/$(APP): $(SRC) src/YTLink.h src/YTStream.h Info.plist
+$(BUNDLE)/Contents/MacOS/$(APP): $(SRC) $(wildcard src/*.h) Info.plist
 	mkdir -p $(BUNDLE)/Contents/MacOS
 	cp Info.plist $(BUNDLE)/Contents/Info.plist
 	clang $(CFLAGS) $(SRC) -o $@ $(FW)
 
 test:
 	mkdir -p build
-	clang $(CFLAGS) tests/tests.m src/YTLink.m src/YTStream.m -o build/tests -framework Foundation
+	clang $(CFLAGS) tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m -o build/tests -framework Foundation
 	./build/tests
 
 install: all

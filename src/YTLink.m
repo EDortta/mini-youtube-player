@@ -21,8 +21,8 @@ static BOOL HostIs(NSString *host, NSString *domain) {
 
 @implementation YTLink
 
-- (instancetype)initWithID:(NSString *)videoID start:(NSInteger)start {
-    if ((self = [super init])) { _videoID = [videoID copy]; _start = MAX(0, start); }
+- (instancetype)initWithID:(NSString *)videoID list:(NSString *)listID start:(NSInteger)start {
+    if ((self = [super init])) { _videoID = [videoID copy]; _listID = [listID copy]; _start = MAX(0, start); }
     return self;
 }
 
@@ -59,9 +59,12 @@ static BOOL HostIs(NSString *host, NSString *domain) {
         if (isShort) vid = path.firstObject;
         else if (IsID(q[@"v"])) vid = q[@"v"];
         else if (path.count >= 2 && [@[@"shorts", @"embed", @"live", @"v", @"e"] containsObject:path[0]]) vid = path[1];
-        if (IsID(vid)) {
+        NSString *list = q[@"list"];
+        if ([list rangeOfString:@"^[A-Za-z0-9_-]{2,}$" options:NSRegularExpressionSearch].length == 0) list = nil;
+        if (!IsID(vid)) vid = nil; // inclui embed/videoseries?list=...
+        if (vid || list) {
             NSString *t = q[@"t"] ?: q[@"start"] ?: q[@"time_continue"] ?: Params(u.percentEncodedFragment)[@"t"];
-            return [[self alloc] initWithID:vid start:[self secondsFromString:t]];
+            return [[self alloc] initWithID:vid list:list start:[self secondsFromString:t]];
         }
     }
     // Redirecionadores (google.com/url?q=..., youtube.com/attribution_link?u=...)
@@ -79,7 +82,8 @@ static BOOL HostIs(NSString *host, NSString *domain) {
 + (instancetype)linkFromText:(NSString *)text {
     text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!text.length || text.length > 20000) return nil;
-    if (IsID(text)) return [[self alloc] initWithID:text start:0];
+    if (IsID(text) && [text rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789_-"]].length)
+        return [[self alloc] initWithID:text list:nil start:0];
     NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:
         @"(?:https?://|(?:[a-z0-9-]+\\.)*(?:youtube\\.com|youtu\\.be|youtube-nocookie\\.com)/)[^\\s<>\"'\\)\\]]+"
         options:NSRegularExpressionCaseInsensitive error:NULL];

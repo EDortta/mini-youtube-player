@@ -1,5 +1,6 @@
 #import "../src/YTLink.h"
 #import "../src/YTStream.h"
+#import "../src/YTList.h"
 static int fails, total;
 static void ok(BOOL c, NSString *what) { total++; if (!c) { fails++; printf("FALHOU: %s\n", what.UTF8String); } }
 static void link_(NSString *in, NSString *vid, NSInteger t) {
@@ -28,6 +29,17 @@ int main(void) { @autoreleasepool {
     ok([YTLink secondsFromString:@"1:02:03"] == 3723, @"1:02:03");
     ok([[YTLink URLStringForID:v at:0] isEqualToString:@"https://www.youtube.com/watch?v=2jNQ1bKSX34"], @"url inicio");
     link_([YTLink URLStringForID:v at:83], v, 83);
+
+    YTLink *pl = [YTLink linkFromText:@"https://www.youtube.com/watch?v=2jNQ1bKSX34&list=PLabc-_1&index=3&t=7"];
+    ok([pl.videoID isEqualToString:v] && [pl.listID isEqualToString:@"PLabc-_1"] && pl.start == 7, @"video + lista");
+    pl = [YTLink linkFromText:@"https://www.youtube.com/playlist?list=PLabc"];
+    ok(pl && !pl.videoID && [pl.listID isEqualToString:@"PLabc"], @"so lista");
+    ok([YTLink linkFromText:@"https://youtu.be/2jNQ1bKSX34"].listID == nil, @"sem lista");
+    link_(@"falsabaiana", nil, 0); // 11 letras: pesquisa, nao id
+    link_(@"falsa baiana", nil, 0);
+    NSArray *its = [YTList itemsIn:@{@"c": @[@{@"videoRenderer": @{@"videoId": @"A", @"title": @{@"runs": @[@{@"text": @"x"}, @{@"text": @"y"}]}, @"lengthText": @{@"simpleText": @"1:02"}}},
+        @{@"adRenderer": @{}}, @{@"videoRenderer": @{@"videoId": @"B"}}, @{@"videoRenderer": @{}}]} key:@"videoRenderer"];
+    ok(its.count == 2 && [((YTItem *)its[0]).title isEqualToString:@"xy"] && [((YTItem *)its[0]).length isEqualToString:@"1:02"] && [((YTItem *)its[1]).videoID isEqualToString:@"B"], @"itens da lista");
 
     NSString *m = @"#EXTM3U\n"
         "#EXT-X-MEDIA:URI=\"https://x/a233\",TYPE=AUDIO,GROUP-ID=\"233\",NAME=\"D\"\n"

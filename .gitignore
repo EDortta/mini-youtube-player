@@ -3,3 +3,7 @@
 build/
 client_secret*.json
 client.json
+.minitube-sign/
+*.p12
+*.pem
+*.keychain

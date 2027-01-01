@@ -1,4 +1,4 @@
-# Compila no próprio iMac (Xcode 8 / OS X 10.11). Uso: make | make test | make install
+# Requer OS X 10.11+ e o clang da Apple (testado com Xcode 8). Uso: make | make test | make install
 APP     = MiniTube
 BUNDLE  = build/$(APP).app
 CFLAGS  = -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations -mmacosx-version-min=10.11

@@ -18,6 +18,7 @@ static NSString *Clock(double s) {
 }
 
 static void Later(double s, dispatch_block_t b);
+static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 
 @interface VideoView : NSView
 @property (nonatomic, readonly) AVPlayerLayer *playerLayer;
@@ -72,6 +73,10 @@ static void Later(double s, dispatch_block_t b);
     BOOL _autoSearch, _autoList;    // tocar o próximo ao terminar, em pesquisas / em listas
     BOOL _advanced;                 // o vídeo atual foi aberto pelo auto-play
     id<NSObject> _awake;
+    NSView *_bar, *_ctl;            // barras de cima e de baixo; em tela cheia ficam sobre o vídeo e somem
+    NSTimer *_barTimer;             // só existe em tela cheia
+    CFAbsoluteTime _barSeen, _ctlSeen;
+    NSPoint (^_mouse)(void);        // posição simulada do mouse (autoteste)
 }
 
 #pragma mark Interface
@@ -108,7 +113,7 @@ static void Later(double s, dispatch_block_t b);
 }
 
 - (void)buildWindow {
-    const CGFloat W = 860, H = 584, top = 40, bottom = 64;
+    const CGFloat W = 860, H = 584, top = kTop, bottom = kBottom;
     _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, W, H)
         styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask | NSResizableWindowMask
         backing:NSBackingStoreBuffered defer:NO];
@@ -121,7 +126,7 @@ static void Later(double s, dispatch_block_t b);
 
     NSView *bar = [[NSView alloc] initWithFrame:NSMakeRect(0, H - top, W, top)];
     bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    [c addSubview:bar];
+    _bar = bar;
     _field = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 9, W - 206, 22)];
     _field.placeholderString = L(@"Paste a YouTube URL or type a search");
     _field.autoresizingMask = NSViewWidthSizable;
@@ -147,7 +152,12 @@ static void Later(double s, dispatch_block_t b);
 
     NSView *ctl = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, W, bottom)];
     ctl.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
-    [c addSubview:ctl];
+    _ctl = ctl;
+    for (NSView *v in @[bar, ctl]) { // depois do vídeo e com camada própria, para ficarem por cima dele
+        v.wantsLayer = YES;
+        v.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
+        [c addSubview:v];
+    }
     _seek = [[NSSlider alloc] initWithFrame:NSMakeRect(10, 38, W - 150, 20)];
     _seek.autoresizingMask = NSViewWidthSizable; _seek.target = self; _seek.action = @selector(seekSlider:);
     _seek.continuous = YES; _seek.enabled = NO; _seek.refusesFirstResponder = YES;
@@ -416,14 +426,47 @@ static void Later(double s, dispatch_block_t b);
     _sideButton.enabled = _autoButton.enabled = any;
     [self mark:_sideButton icon:[NSImage imageNamed:NSImageNameListViewTemplate] on:show];
     [self mark:_autoButton icon:IconImage(IconNext) on:any && [self autoplay]];
-    NSRect v = _video.frame;
-    CGFloat w = _window.contentView.bounds.size.width;
-    v.size.width = show ? w - _side.frame.size.width : w;
-    _video.frame = v;
+    NSSize all = _window.contentView.bounds.size;
+    CGFloat side = _side.frame.size.width, y = _fullScreen ? 0 : kBottom, h = all.height - (_fullScreen ? 0 : kTop + kBottom);
+    _video.frame = NSMakeRect(0, y, show ? all.width - side : all.width, h);
+    _side.frame = NSMakeRect(all.width - side, y, side, h);
 }
-- (void)windowWillEnterFullScreen:(NSNotification *)n { _fullScreen = YES; _sideFull = NO; [self layoutSide]; }
-- (void)windowDidFailToEnterFullScreen:(NSWindow *)w { _fullScreen = NO; [self layoutSide]; }
-- (void)windowDidExitFullScreen:(NSNotification *)n { _fullScreen = NO; [self layoutSide]; }
+
+// Em tela cheia o vídeo ocupa tudo, e cada barra só aparece com o mouse sobre o lugar dela.
+- (void)setFull:(BOOL)full {
+    _fullScreen = full;
+    if (full) _sideFull = NO;
+    [_barTimer invalidate]; _barTimer = nil;
+    _barSeen = _ctlSeen = 0;
+    _bar.hidden = _ctl.hidden = NO;
+    [self layoutSide];
+    if (!full) return;
+    [_window makeFirstResponder:_video]; // senão o campo de busca com o foco prenderia a barra de cima
+    // No modo padrão do run loop o timer para durante arrastos e menus abertos: a barra em uso não some.
+    _barTimer = [NSTimer timerWithTimeInterval:0.15 target:self selector:@selector(updateBars) userInfo:nil repeats:YES];
+    _barTimer.tolerance = 0.05;
+    [NSRunLoop.mainRunLoop addTimer:_barTimer forMode:NSDefaultRunLoopMode];
+}
+- (void)updateBars {
+    if (_window.attachedSheet) return;
+    NSRect all = _window.contentView.bounds;
+    NSPoint p = _mouse ? _mouse() : [_window convertRectFromScreen:(NSRect){NSEvent.mouseLocation, NSZeroSize}].origin;
+    BOOL in = NSMouseInRect(p, NSInsetRect(all, -1, -1), NO), idle = !_videoID; // sem vídeo não há o que descobrir
+    // Sobre a coluna, o mouse está escolhendo um item: só mantém a barra que já estiver visível.
+    BOOL list = !_side.hidden && p.x >= NSMinX(_side.frame);
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    // Folga maior em cima: na borda, o menu do OS X cobre a barra até o mouse descer um pouco.
+    BOOL top = in && p.y >= all.size.height - (_bar.hidden ? kTop : kTop + 30) && !(list && _bar.hidden);
+    BOOL bottom = in && p.y <= (_ctl.hidden ? kBottom : kBottom + 10) && !(list && _ctl.hidden);
+    if (top || idle || [_window.firstResponder isKindOfClass:NSText.class]) _barSeen = now;
+    if (bottom || idle) _ctlSeen = now;
+    BOOL hideTop = now - _barSeen > 0.8, hideBottom = now - _ctlSeen > 0.8;
+    if (_bar.hidden != hideTop) _bar.hidden = hideTop;
+    if (_ctl.hidden != hideBottom) _ctl.hidden = hideBottom;
+}
+- (void)windowWillEnterFullScreen:(NSNotification *)n { [self setFull:YES]; }
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)w { [self setFull:NO]; }
+- (void)windowDidExitFullScreen:(NSNotification *)n { [self setFull:NO]; }
 
 - (BOOL)advance {
     NSInteger next = _side.current + 1;
@@ -627,6 +670,12 @@ static double CPU(void) {
            (unsigned long)_side.thumbnailsShown, _window.title.UTF8String);
     fflush(stdout);
 }
+- (void)reportBars:(NSString *)tag top:(BOOL)top bottom:(BOOL)bottom {
+    BOOL ok = _bar.hidden == !top && _ctl.hidden == !bottom;
+    printf("barras   %s %s: janela=%ld cima=%d baixo=%d video=%.0f/%.0f\n", ok ? "ok" : "FALHOU", tag.UTF8String, (long)_window.windowNumber,
+           !_bar.hidden, !_ctl.hidden, _video.frame.size.height, _window.contentView.bounds.size.height);
+    fflush(stdout);
+}
 // MINITUBE_SIDETEST=1: miniaturas, tela cheia e avanço automático no fim do vídeo.
 - (void)sideTest {
     if (!_videoID && _side.items.count) [self playItem:0]; // pesquisa: abre o primeiro resultado
@@ -636,11 +685,19 @@ static double CPU(void) {
         Later(4, ^{
             [self reportSide:@"janela"];
             Later(3, ^{ [self->_window toggleFullScreen:nil]; });
+            // Mouse simulado: no meio, em cima, embaixo e de novo no meio.
+            __block CGFloat my = 500;
+            self->_mouse = ^{ return NSMakePoint(300, my); };
+            Later(5.5, ^{ [self reportBars:@"meio" top:NO bottom:NO]; my = self->_window.contentView.bounds.size.height - 10; });
+            Later(6, ^{ [self reportBars:@"emcima" top:YES bottom:NO]; my = 20; });
+            Later(6.5, ^{ [self reportBars:@"embaixo" top:YES bottom:YES]; });
+            Later(8, ^{ [self reportBars:@"embaixo2" top:NO bottom:YES]; my = 500; });
+            Later(9.6, ^{ [self reportBars:@"saiu" top:NO bottom:NO]; });
             Later(7, ^{ [self reportSide:@"cheia"]; [self toggleSide:nil]; [self reportSide:@"cheiab"]; });
             Later(10, ^{ [self toggleSide:nil]; [self reportSide:@"cheiac"]; [self search:@"cartola"]; });
             Later(14, ^{ [self reportSide:@"cheiad"]; [self->_window toggleFullScreen:nil]; });
             Later(18, ^{
-                [self reportSide:@"voltou"];
+                [self reportSide:@"voltou"]; [self reportBars:@"janelab" top:YES bottom:YES];
                 [self toggleSide:nil]; [self reportSide:@"oculta"];
                 [self toggleSide:nil]; [self reportSide:@"mostra"];
                 [self playItem:3]; self->_autoSearch = YES; [self layoutSide]; // sem gravar a preferência

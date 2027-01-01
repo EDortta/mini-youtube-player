@@ -47,7 +47,8 @@ li small{color:#9db4bb}
 const T={pt:{q:'Pesquisar ou colar URL',go:'Pesquisar',prev:'Anterior',back:'Voltar 10 segundos',toggle:'Tocar ou pausar',fwd:'Avançar 10 segundos',next:'Próximo',full:'Tela cheia',auto:'Auto-play',side:'Lista na tela',seek:'Posição',vol:'Volume',off:'Sem conexão com o iMac',pair:'Leia o QR code de novo no MiniTube',none:'Nada tocando'},
 es:{q:'Buscar o pegar una URL',go:'Buscar',prev:'Anterior',back:'Retroceder 10 segundos',toggle:'Reproducir o pausar',fwd:'Adelantar 10 segundos',next:'Siguiente',full:'Pantalla completa',auto:'Auto-play',side:'Lista en pantalla',seek:'Posición',vol:'Volumen',off:'Sin conexión con la iMac',pair:'Escaneá de nuevo el código QR en MiniTube',none:'Nada en reproducción'},
 en:{q:'Search or paste a URL',go:'Search',prev:'Previous',back:'Back 10 seconds',toggle:'Play or pause',fwd:'Forward 10 seconds',next:'Next',full:'Full screen',auto:'Autoplay',side:'List on screen',seek:'Position',vol:'Volume',off:'No connection to the iMac',pair:'Scan the QR code in MiniTube again',none:'Nothing playing'}};
-const lang=(navigator.language||'en').slice(0,2),t=T[lang]||T.en,$=i=>document.getElementById(i);
+// O Intl segue o idioma do navegador; navigator.language pode trazer só a preferência de sites.
+const lang=(Intl.DateTimeFormat().resolvedOptions().locale||navigator.language||'en').slice(0,2),t=T[lang]||T.en,$=i=>document.getElementById(i);
 document.documentElement.lang=T[lang]?lang:'en';
 for(const i of['go','prev','back','toggle','fwd','next','seek','vol','q'])$(i).setAttribute('aria-label',t[i]);
 for(const i of['full','auto','side'])$(i).textContent=t[i];

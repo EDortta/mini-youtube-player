@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 
 static const uint16_t kPort = 8765;
+static const CGFloat kQR = 372;
 
 @implementation RemoteUI {
     __weak NSWindow *_window;
@@ -65,13 +66,20 @@ static const uint16_t kPort = 8765;
 - (NSImage *)codeFor:(NSString *)text {
     CIFilter *f = [CIFilter filterWithName:@"CIQRCodeGenerator"];
     [f setValue:[text dataUsingEncoding:NSUTF8StringEncoding] forKey:@"inputMessage"];
-    [f setValue:@"M" forKey:@"inputCorrectionLevel"];
-    CIImage *ci = [f.outputImage imageByApplyingTransform:CGAffineTransformMakeScale(8, 8)];
+    [f setValue:@"L" forKey:@"inputCorrectionLevel"];
+    CIImage *ci = f.outputImage; // 1 pixel por módulo, com 1 módulo de margem
     if (!ci) return nil;
-    NSCIImageRep *rep = [NSCIImageRep imageRepWithCIImage:ci];
-    NSImage *img = [[NSImage alloc] initWithSize:rep.size];
-    [img addRepresentation:rep];
-    return img;
+    NSBitmapImageRep *code = [[NSBitmapImageRep alloc] initWithCIImage:ci];
+    // Desenha em pixels inteiros, com a margem branca de 4 módulos que as câmeras exigem para achar o código.
+    const CGFloat side = kQR, n = code.pixelsWide - 2, px = floor(side / (n + 8)), from = floor((side - n * px) / 2);
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        [NSColor.whiteColor set];
+        NSRectFill(r);
+        [NSColor.blackColor set];
+        for (NSInteger y = 0; y < n; y++) for (NSInteger x = 0; x < n; x++)
+            if ([[code colorAtX:x + 1 y:y + 1] brightnessComponent] < 0.5) NSRectFill(NSMakeRect(from + x * px, from + (n - 1 - y) * px, px, px));
+        return YES;
+    }];
 }
 - (void)refresh:(id)s {
     _qr.image = [self codeFor:self.link];
@@ -89,11 +97,11 @@ static const uint16_t kPort = 8765;
     if (_sheet || ![self start]) return;
     NSArray *ips = [RemoteServer addresses];
     if (!ips.count) { self.onStatus(L(@"No local network")); return; }
-    _sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 480, 400) styleMask:NSTitledWindowMask backing:NSBackingStoreBuffered defer:NO];
+    _sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 480, 516) styleMask:NSTitledWindowMask backing:NSBackingStoreBuffered defer:NO];
     _sheet.releasedWhenClosed = NO;
-    [self label:L(@"Point your phone's camera at the code. The phone must be on the same network.") size:13 frame:NSMakeRect(20, 348, 440, 38)];
-    _qr = [[NSImageView alloc] initWithFrame:NSMakeRect(115, 92, 250, 250)];
-    _qr.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [self label:L(@"Point your phone's camera at the code. The phone must be on the same network.") size:13 frame:NSMakeRect(20, 468, 440, 38)];
+    _qr = [[NSImageView alloc] initWithFrame:NSMakeRect((480 - kQR) / 2, 92, kQR, kQR)];
+    _qr.imageScaling = NSImageScaleNone;
     [_sheet.contentView addSubview:_qr];
     _address = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(300, 60, 160, 26) pullsDown:NO];
     [_address addItemsWithTitles:ips];

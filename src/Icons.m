@@ -24,6 +24,7 @@ NSImage *IconImage(Icon icon) {
             case IconPause: NSRectFill(NSMakeRect(3.5, 2.5, 3, 11)); NSRectFill(NSMakeRect(9.5, 2.5, 3, 11)); break;
             case IconBack: Tri(8, 1); Tri(15, 8); break;
             case IconForward: Tri(1, 8); Tri(8, 15); break;
+            case IconNext: Tri(2, 11); NSRectFill(NSMakeRect(11.5, 3, 2.5, 10)); break;
             case IconLink: {
                 NSAffineTransform *t = [NSAffineTransform transform];
                 [t translateXBy:8 yBy:8]; [t rotateByDegrees:45]; [t concat];

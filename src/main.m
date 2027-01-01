@@ -44,7 +44,7 @@ static NSString *Clock(double s) {
     NSTextField *_field, *_time, *_status;
     VideoView *_video;
     Sidebar *_side;
-    NSButton *_sideButton;
+    NSButton *_sideButton, *_autoButton;
     NSSlider *_seek, *_volume;
     NSButton *_play;
     NSPopUpButton *_quality;
@@ -56,7 +56,10 @@ static NSString *Clock(double s) {
     double _pendingStart;   // posição a aplicar quando o item ficar pronto
     NSUInteger _request, _listRequest; // descartam respostas de pedidos antigos
     BOOL _dragging, _retried, _wantsPlay, _ready;
-    BOOL _sideWanted, _fullScreen, _isPlaylist; // _isPlaylist: a coluna é uma lista (avança sozinha), não uma pesquisa
+    BOOL _isPlaylist;               // a coluna mostra uma lista, não uma pesquisa
+    BOOL _fullScreen, _sideWindow, _sideFull; // coluna visível em janela / em tela cheia (começa oculta)
+    BOOL _autoSearch, _autoList;    // tocar o próximo ao terminar, em pesquisas / em listas
+    BOOL _advanced;                 // o vídeo atual foi aberto pelo auto-play
     id<NSObject> _awake;
 }
 
@@ -88,7 +91,7 @@ static NSString *Clock(double s) {
     _window.title = @"MiniTube";
     _window.releasedWhenClosed = NO;
     _window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
-    _window.contentMinSize = NSMakeSize(780, 360);
+    _window.contentMinSize = NSMakeSize(860, 360);
     _window.delegate = self;
     NSView *c = _window.contentView;
 
@@ -146,10 +149,14 @@ static NSString *Clock(double s) {
     [ctl addSubview:_quality];
     [self button:@"URL" icon:IconImage(IconLink) action:@selector(copyStart:) tip:@"Copiar a URL do início (⌘C)" x:366 width:76 in:ctl];
     [self button:@"URL aqui" icon:IconImage(IconClock) action:@selector(copyHere:) tip:@"Copiar a URL na posição atual (⇧⌘C)" x:438 width:104 in:ctl];
-    _sideButton = [self button:@"" icon:[NSImage imageNamed:NSImageNameListViewTemplate] action:@selector(toggleSide:) tip:@"Mostrar / ocultar miniaturas" x:538 width:50 in:ctl];
+    _sideButton = [self button:@"" icon:[NSImage imageNamed:NSImageNameListViewTemplate] action:@selector(toggleSide:) tip:@"Mostrar / ocultar a lista (⌘L)" x:538 width:50 in:ctl];
     _sideButton.enabled = NO;
-    [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:@"Tela cheia (duplo clique no vídeo)" x:584 width:50 in:ctl];
-    _status = [self label:NSMakeRect(640, 11, W - 648, 18) in:ctl];
+    _autoButton = [self button:@"Auto" icon:IconImage(IconNext) action:@selector(toggleAuto:) tip:@"Auto-play: ao terminar, tocar o próximo da coluna" x:584 width:80 in:ctl];
+    _autoButton.enabled = NO;
+    [_sideButton setButtonType:NSPushOnPushOffButton];
+    [_autoButton setButtonType:NSPushOnPushOffButton];
+    [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:@"Tela cheia (duplo clique no vídeo)" x:660 width:50 in:ctl];
+    _status = [self label:NSMakeRect(714, 11, W - 720, 18) in:ctl];
     _status.autoresizingMask = NSViewWidthSizable;
     _status.lineBreakMode = NSLineBreakByTruncatingTail;
     _status.textColor = NSColor.secondaryLabelColor;
@@ -178,12 +185,15 @@ static NSString *Clock(double s) {
     m = sub(@"Janela");
     NSMenuItem *fs = [m addItemWithTitle:@"Tela cheia" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
     fs.keyEquivalentModifierMask = NSCommandKeyMask | NSControlKeyMask;
+    [m addItemWithTitle:@"Mostrar / ocultar a lista" action:@selector(toggleSide:) keyEquivalent:@"l"];
     [m addItemWithTitle:@"Minimizar" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     NSApp.mainMenu = bar;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"quality": @480, @"volume": @1}];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"quality": @480, @"volume": @1, @"autoList": @YES}];
+    _autoSearch = [NSUserDefaults.standardUserDefaults boolForKey:@"autoSearch"];
+    _autoList = [NSUserDefaults.standardUserDefaults boolForKey:@"autoList"];
     NSDictionary *env = NSProcessInfo.processInfo.environment;
     BOOL test = env[@"MINITUBE_SELFTEST"] != nil;
     _board = test ? [NSPasteboard pasteboardWithUniqueName] : NSPasteboard.generalPasteboard;
@@ -239,13 +249,12 @@ static NSString *Clock(double s) {
     _field.stringValue = text.length < 500 ? text : [YTLink URLStringForID:l.videoID at:l.start];
     [_window makeFirstResponder:_video];
     if (l.listID) [self openList:l];
-    else if (_isPlaylist) [self showItems:nil playlist:NO];
-    else _side.current = -1;
+    else { _listRequest++; _side.current = -1; } // a lista anterior continua disponível na coluna
     if (l.videoID) [self open:l.videoID at:l.start];
 }
 
 - (void)open:(NSString *)videoID at:(double)start {
-    _retried = NO;
+    _retried = _advanced = NO;
     [self load:videoID at:start play:YES];
 }
 
@@ -285,30 +294,55 @@ static NSString *Clock(double s) {
 #pragma mark Coluna de miniaturas
 
 - (void)showItems:(NSArray *)items playlist:(BOOL)playlist {
-    if (!items) _listRequest++;
     _side.items = items;
     _isPlaylist = playlist;
-    _sideButton.enabled = items.count > 0;
-    _sideWanted = items.count > 0;
+    _sideWindow = YES;
+    if (!playlist) _sideFull = YES; // quem pesquisa em tela cheia quer ver o resultado
     [self layoutSide];
 }
-- (void)toggleSide:(id)s { _sideWanted = !_sideWanted; [self layoutSide]; }
+- (void)toggleSide:(id)s {
+    if (_side.items.count) { if (_fullScreen) _sideFull = !_sideFull; else _sideWindow = !_sideWindow; }
+    [self layoutSide];
+}
 - (void)fullScreen:(id)s { [_window toggleFullScreen:nil]; }
 
+- (BOOL)autoplay { return _isPlaylist ? _autoList : _autoSearch; }
+- (void)toggleAuto:(id)s {
+    BOOL on = ![self autoplay];
+    if (_isPlaylist) _autoList = on; else _autoSearch = on;
+    [NSUserDefaults.standardUserDefaults setBool:on forKey:_isPlaylist ? @"autoList" : @"autoSearch"];
+    _status.stringValue = on ? @"Auto-play ligado" : @"Auto-play desligado";
+    [self layoutSide];
+}
+
 - (void)layoutSide {
-    BOOL show = _sideWanted && !_fullScreen;
+    BOOL any = _side.items.count > 0, show = any && (_fullScreen ? _sideFull : _sideWindow);
     _side.hidden = !show;
+    _sideButton.enabled = _autoButton.enabled = any;
+    _sideButton.state = show ? NSOnState : NSOffState;
+    _autoButton.state = any && [self autoplay] ? NSOnState : NSOffState;
     NSRect v = _video.frame;
     CGFloat w = _window.contentView.bounds.size.width;
     v.size.width = show ? w - _side.frame.size.width : w;
     _video.frame = v;
 }
-- (void)windowWillEnterFullScreen:(NSNotification *)n { _fullScreen = YES; [self layoutSide]; }
+- (void)windowWillEnterFullScreen:(NSNotification *)n { _fullScreen = YES; _sideFull = NO; [self layoutSide]; }
 - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { _fullScreen = NO; [self layoutSide]; }
 - (void)windowDidExitFullScreen:(NSNotification *)n { _fullScreen = NO; [self layoutSide]; }
 
-- (void)ended:(NSNotification *)n {
-    if (n.object == _item && _isPlaylist && _side.current >= 0) [self playItem:_side.current + 1];
+- (BOOL)advance {
+    NSInteger next = _side.current + 1;
+    if (![self autoplay] || _side.current < 0 || next >= (NSInteger)_side.items.count) return NO;
+    [self playItem:next];
+    _advanced = YES;
+    return YES;
+}
+- (void)ended:(NSNotification *)n { if (n.object == _item) [self advance]; }
+
+// Vídeo indisponível: no auto-play pula para o próximo; aberto pelo usuário, mostra o motivo.
+- (void)giveUp:(NSString *)why {
+    if (_advanced && [self advance]) return;
+    _status.stringValue = _status.toolTip = why;
 }
 
 #pragma mark Reprodução
@@ -320,7 +354,7 @@ static NSString *Clock(double s) {
     _status.stringValue = @"Carregando…";
     [YTStream resolve:videoID completion:^(YTStream *stream, NSString *error) {
         if (req != self->_request) return;
-        if (!stream) { self->_status.stringValue = self->_status.toolTip = error; return; }
+        if (!stream) { [self giveUp:error]; return; }
         self->_stream = stream;
         self->_window.title = stream.title;
         [self startAt:start];
@@ -329,7 +363,7 @@ static NSString *Clock(double s) {
 
 - (void)startAt:(double)start {
     NSString *playlist = [YTStream playlistFromMaster:_stream.master maxHeight:_quality.selectedTag];
-    if (!playlist) { _status.stringValue = @"Sem versão H.264 deste vídeo"; return; }
+    if (!playlist) { [self giveUp:@"Sem versão H.264 deste vídeo"]; return; }
     _playlist = playlist;
     _pendingStart = start;
     // Esquema próprio: o AVPlayer pede a lista mestre a este objeto e busca o resto direto do YouTube.
@@ -390,7 +424,7 @@ static NSString *Clock(double s) {
     if (n && n.object != _item) return;
     NSString *why = _item.error.localizedDescription ?: @"Falha na reprodução";
     NSLog(@"falha: %@", _item.error);
-    if (_retried || !_videoID) { _status.stringValue = _status.toolTip = why; return; }
+    if (_retried || !_videoID) { [self giveUp:why]; return; }
     // Endereços do YouTube expiram em algumas horas: pede outro e retoma de onde estava.
     _retried = YES;
     [self load:_videoID at:[self position] play:_wantsPlay];
@@ -498,9 +532,17 @@ static double CPU(void) {
         Later(4, ^{
             [self reportSide:@"janela"];
             Later(3, ^{ [self->_window toggleFullScreen:nil]; });
-            Later(8, ^{ [self reportSide:@"cheia"]; [self->_window toggleFullScreen:nil]; });
-            Later(13, ^{ [self reportSide:@"voltou"]; [self seekTo:[self duration] - 2]; });
-            Later(22, ^{ [self reportSide:@"apos fim"]; [self report:@"tocando"]; exit(0); });
+            Later(7, ^{ [self reportSide:@"cheia"]; [self toggleSide:nil]; [self reportSide:@"cheiab"]; });
+            Later(10, ^{ [self toggleSide:nil]; [self reportSide:@"cheiac"]; [self search:@"cartola"]; });
+            Later(14, ^{ [self reportSide:@"cheiad"]; [self->_window toggleFullScreen:nil]; });
+            Later(18, ^{
+                [self reportSide:@"voltou"];
+                [self toggleSide:nil]; [self reportSide:@"oculta"];
+                [self toggleSide:nil]; [self reportSide:@"mostra"];
+                [self playItem:3]; self->_autoSearch = YES; [self layoutSide]; // sem gravar a preferência
+            });
+            Later(24, ^{ [self reportSide:@"item"]; [self seekTo:[self duration] - 2]; });
+            Later(33, ^{ [self reportSide:@"avancou"]; [self report:@"tocando"]; exit(0); });
         });
     }];
 }

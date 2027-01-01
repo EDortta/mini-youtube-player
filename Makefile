@@ -5,7 +5,15 @@ CFLAGS  = -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-dec
 FW      = -framework Cocoa -framework AVFoundation -framework CoreMedia -framework QuartzCore -framework Security -framework ImageIO
 SRC     = $(wildcard src/*.m)
 
-all: $(BUNDLE)/Contents/MacOS/$(APP)
+ICON    = $(BUNDLE)/Contents/Resources/$(APP).icns
+
+all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON)
+
+$(ICON): tools/icon.m
+	mkdir -p build/icon.iconset $(BUNDLE)/Contents/Resources
+	clang -fobjc-arc -Wno-deprecated-declarations tools/icon.m -o build/icon -framework Cocoa
+	./build/icon build/icon.iconset
+	iconutil -c icns -o $@ build/icon.iconset
 
 $(BUNDLE)/Contents/MacOS/$(APP): $(SRC) $(wildcard src/*.h) Info.plist
 	mkdir -p $(BUNDLE)/Contents/MacOS

@@ -161,13 +161,17 @@ static BOOL Same(NSString *a, NSString *b) { // tempo constante
     if (!token || !Same(head[@"x-token"], token)) { Reply(fd, 401, @"text/plain", nil); return; }
 
     __block id out = nil;
-    if (get && [path isEqualToString:@"/api/state"]) dispatch_sync(dispatch_get_main_queue(), ^{ out = self.onState(); self.onClient(); });
+    if (get && [path isEqualToString:@"/api/state"]) dispatch_sync(dispatch_get_main_queue(), ^{ out = self.onState(); });
     else if (get && [path isEqualToString:@"/api/list"]) dispatch_sync(dispatch_get_main_queue(), ^{ out = self.onList(); });
     else if (post && [path isEqualToString:@"/api/cmd"]) {
         id j = [NSJSONSerialization JSONObjectWithData:[in subdataWithRange:NSMakeRange(NSMaxRange(end), need - NSMaxRange(end))] options:0 error:NULL];
         NSString *cmd = [j isKindOfClass:NSDictionary.class] ? j[@"cmd"] : nil;
         if (![cmd isKindOfClass:NSString.class]) { Reply(fd, 400, @"text/plain", nil); return; }
-        dispatch_sync(dispatch_get_main_queue(), ^{ self.onCommand(cmd, j[@"value"]); out = self.onState(); });
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            // "pair" vem só da página aberta pelo QR; as consultas de quem já está pareado não contam.
+            if ([cmd isEqualToString:@"pair"]) self.onClient(); else self.onCommand(cmd, j[@"value"]);
+            out = self.onState();
+        });
     }
     if (out) JSON(fd, out); else Reply(fd, 404, @"text/plain", nil);
 } }

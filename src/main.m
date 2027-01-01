@@ -86,6 +86,19 @@ static void Later(double s, dispatch_block_t b);
     return b;
 }
 
+// Ligado = ícone e texto no azul do sistema; o fundo continua o de um botão comum.
+- (void)mark:(NSButton *)b icon:(NSImage *)icon on:(BOOL)on {
+    b.image = on ? IconTinted(icon) : icon;
+    b.accessibilityValue = @(on);
+    if (!b.title.length) return;
+    NSString *title = b.title;
+    b.title = title; // volta ao estilo padrão (inclusive o de desativado)
+    if (!on) return;
+    NSMutableAttributedString *t = [b.attributedTitle mutableCopy];
+    [t addAttribute:NSForegroundColorAttributeName value:OnColor() range:NSMakeRange(0, t.length)];
+    b.attributedTitle = t;
+}
+
 - (NSTextField *)label:(NSRect)r in:(NSView *)v {
     NSTextField *t = [[NSTextField alloc] initWithFrame:r];
     t.editable = NO; t.bordered = NO; t.drawsBackground = NO;
@@ -120,7 +133,6 @@ static void Later(double s, dispatch_block_t b);
     [self button:@"" icon:IconImage(IconPerson) action:@selector(accountMenu:) tip:L(@"Google account (optional)") x:W - 102 width:50 in:bar].autoresizingMask = NSViewMinXMargin;
     _remoteButton = [self button:@"" icon:IconImage(IconPhone) action:@selector(remoteControl:) tip:L(@"Control from your phone") x:W - 54 width:50 in:bar];
     _remoteButton.autoresizingMask = NSViewMinXMargin;
-    [_remoteButton setButtonType:NSPushOnPushOffButton];
 
     _video = [[VideoView alloc] initWithFrame:NSMakeRect(0, bottom, W, H - top - bottom)];
     _video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -168,8 +180,6 @@ static void Later(double s, dispatch_block_t b);
     _sideButton.enabled = NO;
     _autoButton = [self button:@"Auto" icon:IconImage(IconNext) action:@selector(toggleAuto:) tip:L(@"Autoplay: when a video ends, play the next one in the list") x:584 width:80 in:ctl];
     _autoButton.enabled = NO;
-    [_sideButton setButtonType:NSPushOnPushOffButton];
-    [_autoButton setButtonType:NSPushOnPushOffButton];
     [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:L(@"Full screen (double-click the video)") x:660 width:50 in:ctl];
     _status = [self label:NSMakeRect(714, 11, W - 720, 18) in:ctl];
     _status.autoresizingMask = NSViewWidthSizable;
@@ -339,7 +349,7 @@ static void Later(double s, dispatch_block_t b);
 #pragma mark Controle remoto
 
 - (void)remoteControl:(id)s { [_remote show:s]; [self remoteChanged:_remote.server.running]; }
-- (void)remoteChanged:(BOOL)on { _remoteButton.state = on ? NSOnState : NSOffState; }
+- (void)remoteChanged:(BOOL)on { [self mark:_remoteButton icon:IconImage(IconPhone) on:on]; }
 
 - (NSDictionary *)remoteState {
     return @{@"title": _videoID ? _window.title : @"", @"pos": @([self position]), @"dur": @([self duration]), @"playing": @([self playing]),
@@ -404,8 +414,8 @@ static void Later(double s, dispatch_block_t b);
     BOOL any = _side.items.count > 0, show = any && (_fullScreen ? _sideFull : _sideWindow);
     _side.hidden = !show;
     _sideButton.enabled = _autoButton.enabled = any;
-    _sideButton.state = show ? NSOnState : NSOffState;
-    _autoButton.state = any && [self autoplay] ? NSOnState : NSOffState;
+    [self mark:_sideButton icon:[NSImage imageNamed:NSImageNameListViewTemplate] on:show];
+    [self mark:_autoButton icon:IconImage(IconNext) on:any && [self autoplay]];
     NSRect v = _video.frame;
     CGFloat w = _window.contentView.bounds.size.width;
     v.size.width = show ? w - _side.frame.size.width : w;

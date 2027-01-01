@@ -55,7 +55,7 @@ for(const i of['full','auto','side'])$(i).textContent=t[i];
 $('q').placeholder=t.q;
 // O segredo chega depois do # no QR; guarda e tira da barra de endereço.
 let token='';const store=v=>{try{if(v)localStorage.token=v;return localStorage.token||''}catch(e){return v||''}};
-const readHash=()=>{const h=location.hash.slice(1);token=store(/^[0-9a-f]{32}$/.test(h)?h:'')||h;if(h)history.replaceState(null,'','/')};
+let fresh=false;const readHash=()=>{const h=location.hash.slice(1);token=store(/^[0-9a-f]{32}$/.test(h)?h:'')||h;if(h){fresh=true;history.replaceState(null,'','/')}};
 readHash();addEventListener('hashchange',()=>{readHash();poll()});
 let version=-1,dragging='',busy=false,timer=0;
 const clock=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
@@ -86,7 +86,7 @@ function draw(items){
 async function cmd(c,value){try{await show(await api('cmd',{cmd:c,value}))}catch(e){fail(e)}}
 async function poll(){
   clearTimeout(timer);
-  if(!document.hidden&&!busy){busy=true;try{await show(await api('state'))}catch(e){fail(e)}busy=false}
+  if(!document.hidden&&!busy){busy=true;try{const s=await(fresh?api('cmd',{cmd:'pair'}):api('state'));fresh=false;await show(s)}catch(e){fail(e)}busy=false}
   clearTimeout(timer);if(!document.hidden)timer=setTimeout(poll,1000);
 }
 document.addEventListener('visibilitychange',poll);

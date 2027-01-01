@@ -63,3 +63,14 @@ NSImage *IconImage(Icon icon) {
     img.template = YES;
     return img;
 }
+
+NSImage *IconTinted(NSImage *icon) {
+    return [NSImage imageWithSize:icon.size flipped:NO drawingHandler:^BOOL(NSRect r) {
+        [icon drawInRect:r];
+        [OnColor() set];
+        NSRectFillUsingOperation(r, NSCompositeSourceAtop);
+        return YES;
+    }];
+}
+
+NSColor *OnColor(void) { return [NSColor colorWithSRGBRed:0.05 green:0.45 blue:0.95 alpha:1]; }

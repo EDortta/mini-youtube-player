@@ -84,7 +84,8 @@ static void remote(void) {
     ok(http(r, @"GET", @"/", nil, nil, NULL) == 200, @"pagina sem segredo");
     ok(http(r, @"GET", @"/api/state", nil, nil, NULL) == 401 && http(r, @"GET", @"/api/state", t2, nil, NULL) == 401, @"api exige o segredo");
     ok(http(r, @"POST", @"/api/cmd", t2, @"{\"cmd\":\"toggle\"}", NULL) == 401 && !cmd && !seen, @"comando sem segredo nao executa");
-    ok(http(r, @"GET", @"/api/state", t, nil, &j) == 200 && [j[@"title"] isEqualToString:@"ã"] && seen == 1, @"estado");
+    ok(http(r, @"GET", @"/api/state", t, nil, &j) == 200 && [j[@"title"] isEqualToString:@"ã"] && seen == 0, @"estado; consulta nao fecha o QR");
+    ok(http(r, @"POST", @"/api/cmd", t, @"{\"cmd\":\"pair\"}", NULL) == 200 && seen == 1 && !cmd, @"ler o QR avisa o app");
     ok(http(r, @"GET", @"/api/list", t, nil, &j) == 200 && [j count] == 1, @"lista");
     ok(http(r, @"POST", @"/api/cmd", t, @"{\"cmd\":\"open\",\"value\":\"sá\"}", &j) == 200 && [cmd isEqualToString:@"open"] && [val isEqualToString:@"sá"], @"comando");
     ok(http(r, @"POST", @"/api/cmd", t, @"lixo", NULL) == 400 && http(r, @"GET", @"/etc/passwd", t, nil, NULL) == 404, @"pedidos invalidos");

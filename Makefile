@@ -48,11 +48,14 @@ testapp: all
 	mv build/testbin build/Test.app/Contents/MacOS/$(APP)
 	/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.minitube.test" -c "Add :NSAppTransportSecurity:NSExceptionDomains:localhost:NSExceptionAllowsInsecureHTTPLoads bool true" build/Test.app/Contents/Info.plist
 
-install: all
+sign: all
+	tools/sign.sh $(BUNDLE)
+
+install: sign
 	rm -rf /Applications/$(APP).app
 	cp -R $(BUNDLE) /Applications/
 
 clean:
 	rm -rf build
 
-.PHONY: all test testapp install clean
+.PHONY: all test testapp sign install clean

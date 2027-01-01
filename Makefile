@@ -1,0 +1,27 @@
+# Compila no próprio iMac (Xcode 8 / OS X 10.11). Uso: make | make test | make install
+APP     = MiniTube
+BUNDLE  = build/$(APP).app
+CFLAGS  = -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations -mmacosx-version-min=10.11
+FW      = -framework Cocoa -framework AVFoundation -framework CoreMedia -framework QuartzCore -framework Security
+SRC     = src/main.m src/YTLink.m src/YTStream.m
+
+all: $(BUNDLE)/Contents/MacOS/$(APP)
+
+$(BUNDLE)/Contents/MacOS/$(APP): $(SRC) src/YTLink.h src/YTStream.h Info.plist
+	mkdir -p $(BUNDLE)/Contents/MacOS
+	cp Info.plist $(BUNDLE)/Contents/Info.plist
+	clang $(CFLAGS) $(SRC) -o $@ $(FW)
+
+test:
+	mkdir -p build
+	clang $(CFLAGS) tests/tests.m src/YTLink.m src/YTStream.m -o build/tests -framework Foundation
+	./build/tests
+
+install: all
+	rm -rf /Applications/$(APP).app
+	cp -R $(BUNDLE) /Applications/
+
+clean:
+	rm -rf build
+
+.PHONY: all test install clean

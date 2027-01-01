@@ -9,7 +9,11 @@ ICON    = $(BUNDLE)/Contents/Resources/$(APP).icns
 
 LANGS   = $(patsubst res/%,$(BUNDLE)/Contents/Resources/%,$(wildcard res/*.lproj/Localizable.strings))
 
-all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON) $(LANGS)
+all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON) $(LANGS) $(BUNDLE)/Contents/Resources/remote.html
+
+$(BUNDLE)/Contents/Resources/remote.html: remote-control/index.html
+	mkdir -p $(dir $@)
+	cp $< $@
 
 $(BUNDLE)/Contents/Resources/%: res/%
 	mkdir -p $(dir $@)
@@ -28,7 +32,7 @@ $(BUNDLE)/Contents/MacOS/$(APP): $(SRC) $(wildcard src/*.h) Info.plist
 
 test:
 	mkdir -p build
-	clang $(CFLAGS) -DTESTING tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m src/GAccount.m -o build/tests -framework Foundation -framework Security
+	clang $(CFLAGS) -DTESTING tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m src/GAccount.m src/RemoteServer.m -o build/tests -framework Foundation -framework Security
 	tests/run.sh ./build/tests
 
 # App de teste: fala só com o Google simulado, com chaveiro e preferências próprios.

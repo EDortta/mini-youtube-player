@@ -70,3 +70,12 @@
 "Waiting for your authorization…" = "Aguardando sua autorização…";
 "Copy code" = "Copiar código";
 "Open page here" = "Abrir página aqui";
+"Control from your phone" = "Controlar pelo celular";
+"Could not turn on the remote control" = "Não foi possível ligar o controle remoto";
+"No local network" = "Sem rede local";
+"Point your phone's camera at the code. The phone must be on the same network." = "Aponte a câmera do celular para o código. O celular precisa estar na mesma rede.";
+"If the phone cannot open the page, try the other network" = "Se o celular não abrir a página, tente a outra rede";
+"Turn off" = "Desligar";
+"Disconnect phones" = "Desconectar celulares";
+"Close" = "Fechar";
+"Phone connected" = "Celular conectado";

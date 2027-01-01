@@ -2,6 +2,7 @@
 #import "../src/YTStream.h"
 #import "../src/YTList.h"
 #import "../src/GAccount.h"
+#import "../src/RemoteServer.h"
 static int fails, total;
 static void ok(BOOL c, NSString *what) { total++; if (!c) { fails++; printf("FALHOU: %s\n", what.UTF8String); } }
 static void link_(NSString *in, NSString *vid, NSInteger t) {
@@ -57,6 +58,42 @@ static void account(void) {
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
     ok(!late, @"login cancelado nao responde");
 }
+static NSInteger http(RemoteServer *r, NSString *method, NSString *path, NSString *token, NSString *body, __strong id *json) {
+    NSMutableURLRequest *q = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%d%@", r.port, path]]];
+    q.HTTPMethod = method; q.timeoutInterval = 5;
+    if (token) [q setValue:token forHTTPHeaderField:@"X-Token"];
+    if (body) q.HTTPBody = [body dataUsingEncoding:NSUTF8StringEncoding];
+    __block NSInteger code = 0; __block NSData *data = nil;
+    wait_(^(dispatch_block_t s) { [[NSURLSession.sharedSession dataTaskWithRequest:q completionHandler:^(NSData *d, NSURLResponse *x, NSError *e) {
+        dispatch_async(dispatch_get_main_queue(), ^{ code = ((NSHTTPURLResponse *)x).statusCode; data = d; s(); }); }] resume]; });
+    if (json) *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
+    return code;
+}
+static void remote(void) {
+    ok([RemoteServer isLocal:0xC0A84704] && [RemoteServer isLocal:0x0A000001] && [RemoteServer isLocal:0xAC1F0001], @"ips privados");
+    ok(![RemoteServer isLocal:0x08080808] && ![RemoteServer isLocal:0xAC200001] && ![RemoteServer isLocal:0xC0A90001], @"ips publicos recusados");
+    NSString *t = [RemoteServer newToken], *t2 = [RemoteServer newToken];
+    ok(t.length == 32 && ![t isEqualToString:t2], @"segredo");
+    RemoteServer *r = [RemoteServer new];
+    __block NSString *cmd = nil; __block id val = nil; __block int seen = 0;
+    r.page = [@"<html>" dataUsingEncoding:4];
+    r.onState = ^{ return @{@"title": @"ã"}; }; r.onList = ^{ return @[@{@"id": @"x"}]; };
+    r.onCommand = ^(NSString *c, id v) { cmd = c; val = v; }; r.onClient = ^{ seen++; };
+    ok([r startWithToken:t preferredPort:0] && r.running && r.port, @"servidor liga");
+    id j = nil;
+    ok(http(r, @"GET", @"/", nil, nil, NULL) == 200, @"pagina sem segredo");
+    ok(http(r, @"GET", @"/api/state", nil, nil, NULL) == 401 && http(r, @"GET", @"/api/state", t2, nil, NULL) == 401, @"api exige o segredo");
+    ok(http(r, @"POST", @"/api/cmd", t2, @"{\"cmd\":\"toggle\"}", NULL) == 401 && !cmd && !seen, @"comando sem segredo nao executa");
+    ok(http(r, @"GET", @"/api/state", t, nil, &j) == 200 && [j[@"title"] isEqualToString:@"ã"] && seen == 1, @"estado");
+    ok(http(r, @"GET", @"/api/list", t, nil, &j) == 200 && [j count] == 1, @"lista");
+    ok(http(r, @"POST", @"/api/cmd", t, @"{\"cmd\":\"open\",\"value\":\"sá\"}", &j) == 200 && [cmd isEqualToString:@"open"] && [val isEqualToString:@"sá"], @"comando");
+    ok(http(r, @"POST", @"/api/cmd", t, @"lixo", NULL) == 400 && http(r, @"GET", @"/etc/passwd", t, nil, NULL) == 404, @"pedidos invalidos");
+    ok(http(r, @"POST", @"/api/cmd", t, [@"" stringByPaddingToLength:20000 withString:@"x" startingAtIndex:0], NULL) != 200, @"corpo grande demais");
+    [r startWithToken:t2 preferredPort:0];
+    ok(http(r, @"GET", @"/api/state", t, nil, NULL) == 401 && http(r, @"GET", @"/api/state", t2, nil, NULL) == 200, @"desconectar celulares troca o segredo");
+    [r stop];
+    ok(!r.running && http(r, @"GET", @"/", nil, nil, NULL) == 0, @"desligado nao responde");
+}
 int main(void) { @autoreleasepool {
     NSString *v = @"2jNQ1bKSX34";
     link_(@"https://www.youtube.com/watch?v=2jNQ1bKSX34", v, 0);
@@ -106,6 +143,7 @@ int main(void) { @autoreleasepool {
     ok([[YTStream playlistFromMaster:m maxHeight:100] rangeOfString:@"240hi"].length, @"nada cabe: menor");
     ok([[YTStream playlistFromMaster:m maxHeight:720] rangeOfString:@"https://x/720"].length, @"720");
     ok([YTStream playlistFromMaster:@"#EXTM3U\n" maxHeight:480] == nil, @"vazio");
+    remote();
     if (getenv("MINITUBE_GOOGLE_BASE")) account();
     printf("%d testes, %d falhas\n", total, fails);
     return fails != 0;

@@ -25,6 +25,9 @@ NSImage *IconImage(Icon icon) {
             case IconBack: Tri(8, 1); Tri(15, 8); break;
             case IconForward: Tri(1, 8); Tri(8, 15); break;
             case IconNext: Tri(2, 11); NSRectFill(NSMakeRect(11.5, 3, 2.5, 10)); break;
+            case IconPhone:
+                p = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(4.5, 2.5, 7, 11) xRadius:1.5 yRadius:1.5]; p.lineWidth = 1.5; [p stroke];
+                NSRectFill(NSMakeRect(7, 4.5, 2, 1.2)); break;
             case IconPerson:
                 [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(5, 8, 6, 6.5)] fill];
                 p = [NSBezierPath bezierPath];

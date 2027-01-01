@@ -70,3 +70,12 @@
 "Waiting for your authorization…" = "Waiting for your authorization…";
 "Copy code" = "Copy code";
 "Open page here" = "Open page here";
+"Control from your phone" = "Control from your phone";
+"Could not turn on the remote control" = "Could not turn on the remote control";
+"No local network" = "No local network";
+"Point your phone's camera at the code. The phone must be on the same network." = "Point your phone's camera at the code. The phone must be on the same network.";
+"If the phone cannot open the page, try the other network" = "If the phone cannot open the page, try the other network";
+"Turn off" = "Turn off";
+"Disconnect phones" = "Disconnect phones";
+"Close" = "Close";
+"Phone connected" = "Phone connected";

@@ -7,6 +7,7 @@
 #import "Sidebar.h"
 #import "Icons.h"
 #import "AccountUI.h"
+#import "RemoteUI.h"
 #import "L10n.h"
 
 static NSString *Clock(double s) {
@@ -15,6 +16,8 @@ static NSString *Clock(double s) {
     return t >= 3600 ? [NSString stringWithFormat:@"%ld:%02ld:%02ld", t / 3600, t / 60 % 60, t % 60]
                      : [NSString stringWithFormat:@"%ld:%02ld", t / 60, t % 60];
 }
+
+static void Later(double s, dispatch_block_t b);
 
 @interface VideoView : NSView
 @property (nonatomic, readonly) AVPlayerLayer *playerLayer;
@@ -52,6 +55,10 @@ static NSString *Clock(double s) {
     NSPopUpButton *_quality;
     NSPasteboard *_board;
     AccountUI *_account;
+    RemoteUI *_remote;
+    NSButton *_remoteButton;
+    NSUInteger _listVersion; // muda a cada troca da coluna, para o celular recarregá-la
+    BOOL _remoteSearch;      // pesquisa vinda do celular: os resultados aparecem nele, sem cobrir a tela cheia
     AVPlayer *_player;
     AVPlayerItem *_item;
     YTStream *_stream;
@@ -59,6 +66,7 @@ static NSString *Clock(double s) {
     double _pendingStart;   // posição a aplicar quando o item ficar pronto
     NSUInteger _request, _listRequest; // descartam respostas de pedidos antigos
     BOOL _dragging, _retried, _wantsPlay, _ready;
+    BOOL _loading;                  // entre pedir o vídeo e poder tocá-lo; aí vale _wantsPlay
     BOOL _isPlaylist;               // a coluna mostra uma lista, não uma pesquisa
     BOOL _fullScreen, _sideWindow, _sideFull; // coluna visível em janela / em tela cheia (começa oculta)
     BOOL _autoSearch, _autoList;    // tocar o próximo ao terminar, em pesquisas / em listas
@@ -101,15 +109,18 @@ static NSString *Clock(double s) {
     NSView *bar = [[NSView alloc] initWithFrame:NSMakeRect(0, H - top, W, top)];
     bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [c addSubview:bar];
-    _field = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 9, W - 158, 22)];
+    _field = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 9, W - 206, 22)];
     _field.placeholderString = L(@"Paste a YouTube URL or type a search");
     _field.autoresizingMask = NSViewWidthSizable;
     _field.target = self; _field.action = @selector(openField:);
     _field.cell.scrollable = YES; _field.cell.wraps = NO;
     ((NSTextFieldCell *)_field.cell).sendsActionOnEndEditing = NO;
     [bar addSubview:_field];
-    [self button:L(@"Open") icon:IconImage(IconSearch) action:@selector(openField:) tip:L(@"Open the URL or search") x:W - 142 width:88 in:bar].autoresizingMask = NSViewMinXMargin;
-    [self button:@"" icon:IconImage(IconPerson) action:@selector(accountMenu:) tip:L(@"Google account (optional)") x:W - 54 width:50 in:bar].autoresizingMask = NSViewMinXMargin;
+    [self button:L(@"Open") icon:IconImage(IconSearch) action:@selector(openField:) tip:L(@"Open the URL or search") x:W - 190 width:88 in:bar].autoresizingMask = NSViewMinXMargin;
+    [self button:@"" icon:IconImage(IconPerson) action:@selector(accountMenu:) tip:L(@"Google account (optional)") x:W - 102 width:50 in:bar].autoresizingMask = NSViewMinXMargin;
+    _remoteButton = [self button:@"" icon:IconImage(IconPhone) action:@selector(remoteControl:) tip:L(@"Control from your phone") x:W - 54 width:50 in:bar];
+    _remoteButton.autoresizingMask = NSViewMinXMargin;
+    [_remoteButton setButtonType:NSPushOnPushOffButton];
 
     _video = [[VideoView alloc] initWithFrame:NSMakeRect(0, bottom, W, H - top - bottom)];
     _video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -210,6 +221,13 @@ static NSString *Clock(double s) {
     _account = [[AccountUI alloc] initWithWindow:_window];
     _account.onStatus = ^(NSString *t) { [me setStatus:t]; };
     _account.onItems = ^(NSArray *items) { [me showAccountItems:items]; };
+    _remote = [[RemoteUI alloc] initWithWindow:_window];
+    _remote.onStatus = ^(NSString *t) { [me setStatus:t]; };
+    _remote.onChange = ^(BOOL on) { [me remoteChanged:on]; };
+    _remote.server.onState = ^{ return [me remoteState]; };
+    _remote.server.onList = ^{ return [me remoteList]; };
+    _remote.server.onCommand = ^(NSString *c, id v) { [me remoteCommand:c value:v]; };
+    [_remote resume];
     if (test && env[@"MINITUBE_QUALITY"]) [_quality selectItemWithTag:[env[@"MINITUBE_QUALITY"] integerValue]];
 
     __weak App *weakSelf = self;
@@ -226,6 +244,12 @@ static NSString *Clock(double s) {
         else { _field.stringValue = a; [self openField:nil]; break; }
     }
 #ifdef TESTING
+    if (env[@"MINITUBE_REMOTETEST"]) { // liga o controle, informa o link e encerra sozinho
+        [_remote show:nil]; _player.muted = YES;
+        Later(1, ^{ printf("link %s\nfolha janela=%ld principal=%ld\n", self->_remote.link.UTF8String, (long)[[self->_remote valueForKey:@"sheet"] windowNumber], (long)self->_window.windowNumber); fflush(stdout); });
+        Later([env[@"MINITUBE_REMOTETEST"] doubleValue], ^{ exit(0); });
+        return;
+    }
     if (env[@"MINITUBE_ACCOUNTTEST"]) { [self accountTest]; return; }
 #endif
     if (test && env[@"MINITUBE_SIDETEST"]) [self sideTest];
@@ -248,6 +272,7 @@ static NSString *Clock(double s) {
 #pragma mark Abrir
 
 - (void)openField:(id)s {
+    _remoteSearch = NO;
     NSString *text = [_field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!text.length) return;
     if ([YTLink linkFromText:text] || [text rangeOfString:@"://"].length) [self openText:text];
@@ -311,13 +336,53 @@ static NSString *Clock(double s) {
     if (_fullScreen) { _sideFull = YES; [self layoutSide]; }
 }
 
+#pragma mark Controle remoto
+
+- (void)remoteControl:(id)s { [_remote show:s]; [self remoteChanged:_remote.server.running]; }
+- (void)remoteChanged:(BOOL)on { _remoteButton.state = on ? NSOnState : NSOffState; }
+
+- (NSDictionary *)remoteState {
+    return @{@"title": _videoID ? _window.title : @"", @"pos": @([self position]), @"dur": @([self duration]), @"playing": @([self playing]),
+             @"volume": @(_player.volume), @"full": @(_fullScreen), @"auto": @([self autoplay]), @"side": @(!_side.hidden), @"status": _status.stringValue,
+             @"count": @(_side.items.count), @"current": @(_side.current), @"version": @(_listVersion)};
+}
+- (NSArray *)remoteList {
+    NSMutableArray *a = [NSMutableArray array];
+    for (YTItem *i in _side.items) [a addObject:@{@"id": i.videoID, @"title": i.title, @"channel": i.channel, @"length": i.length}];
+    return a;
+}
+- (void)remoteCommand:(NSString *)c value:(id)v {
+    double n = [v isKindOfClass:NSNumber.class] ? [v doubleValue] : 0;
+    if (!isfinite(n)) n = 0;
+    if ([c isEqualToString:@"toggle"]) { if (_item || _videoID) [self togglePlay:nil]; }
+    else if ([c isEqualToString:@"skip"]) { if (_item) [self seekTo:[self position] + n]; }
+    else if ([c isEqualToString:@"seek"]) { if (_item) [self seekTo:n]; }
+    else if ([c isEqualToString:@"volume"]) { _volume.doubleValue = MIN(1, MAX(0, n)); [self volumeChanged:nil]; }
+    else if ([c isEqualToString:@"play"]) { if ([v isKindOfClass:NSNumber.class]) [self playItem:[v integerValue]]; }
+    else if ([c isEqualToString:@"next"]) [self playItem:_side.current + 1];
+    else if ([c isEqualToString:@"prev"]) [self playItem:_side.current - 1];
+    else if ([c isEqualToString:@"auto"]) { if (_side.items.count) [self toggleAuto:nil]; }
+    else if ([c isEqualToString:@"side"]) [self toggleSide:nil];
+    else if ([c isEqualToString:@"full"]) {
+        [NSApp activateIgnoringOtherApps:YES];
+        if (_window.miniaturized) [_window deminiaturize:nil];
+        [_window toggleFullScreen:nil];
+    }
+    else if ([c isEqualToString:@"open"] && [v isKindOfClass:NSString.class] && [v length] < 2000) {
+        _field.stringValue = [[v componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
+        [self openField:nil];
+        _remoteSearch = YES;
+    }
+}
+
 #pragma mark Coluna de miniaturas
 
 - (void)showItems:(NSArray *)items playlist:(BOOL)playlist {
     _side.items = items;
     _isPlaylist = playlist;
     _sideWindow = YES;
-    if (!playlist) _sideFull = YES; // quem pesquisa em tela cheia quer ver o resultado
+    if (!playlist && !_remoteSearch) _sideFull = YES; // quem pesquisa em tela cheia quer ver o resultado
+    _listVersion++;
     [self layoutSide];
 }
 - (void)toggleSide:(id)s {
@@ -361,6 +426,8 @@ static NSString *Clock(double s) {
 
 // Vídeo indisponível: no auto-play pula para o próximo; aberto pelo usuário, mostra o motivo.
 - (void)giveUp:(NSString *)why {
+    _loading = NO;
+    [self rateChanged];
     if (_advanced && [self advance]) return;
     _status.stringValue = _status.toolTip = why;
 }
@@ -370,7 +437,8 @@ static NSString *Clock(double s) {
 - (void)load:(NSString *)videoID at:(double)start play:(BOOL)play {
     NSUInteger req = ++_request;
     [self setItem:nil];
-    _videoID = videoID; _stream = nil; _wantsPlay = play;
+    _videoID = videoID; _stream = nil; _wantsPlay = play; _loading = YES;
+    [self rateChanged];
     _status.stringValue = L(@"Loading…");
     [YTStream resolve:videoID completion:^(YTStream *stream, NSString *error) {
         if (req != self->_request) return;
@@ -386,6 +454,7 @@ static NSString *Clock(double s) {
     if (!playlist) { [self giveUp:L(@"No H.264 version of this video")]; return; }
     _playlist = playlist;
     _pendingStart = start;
+    _loading = YES;
     // Esquema próprio: o AVPlayer pede a lista mestre a este objeto e busca o resto direto do YouTube.
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"minitube://%@/master.m3u8", NSUUID.UUID.UUIDString]];
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:nil];
@@ -416,6 +485,7 @@ static NSString *Clock(double s) {
         [nc addObserver:self selector:@selector(failed:) name:AVPlayerItemFailedToPlayToEndTimeNotification object:item];
         [nc addObserver:self selector:@selector(ended:) name:AVPlayerItemDidPlayToEndTimeNotification object:item];
     }
+    [_player pause]; // senão o item novo herda a velocidade do anterior e toca sem passar por ready
     [_player replaceCurrentItemWithPlayerItem:item];
     [self refresh];
 }
@@ -432,11 +502,13 @@ static NSString *Clock(double s) {
 - (void)ready {
     if (_ready) return; // o status pode ser notificado mais de uma vez
     _ready = YES;
+    _loading = NO;
     _status.stringValue = @"";
     double start = _pendingStart;
     _pendingStart = 0;
     if (start > 0) [self seekTo:start];
     if (_wantsPlay) [_player play];
+    [self rateChanged];
     [self refresh];
 }
 
@@ -468,7 +540,9 @@ static NSString *Clock(double s) {
     [_player seekToTime:CMTimeMakeWithSeconds(t, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
 }
 
+- (BOOL)playing { return _loading ? _wantsPlay : _player.rate != 0; }
 - (void)togglePlay:(id)s {
+    if (_loading) { _wantsPlay = !_wantsPlay; [self rateChanged]; return; }
     if (!_item) { if (_videoID) [self load:_videoID at:0 play:YES]; else [self openField:nil]; return; }
     _wantsPlay = _player.rate == 0;
     if (!_wantsPlay) { [_player pause]; return; }
@@ -513,7 +587,7 @@ static NSString *Clock(double s) {
 }
 
 - (void)rateChanged {
-    BOOL playing = _player.rate != 0;
+    BOOL playing = [self playing];
     _play.image = IconImage(playing ? IconPause : IconPlay);
     if (playing && !_awake)
         _awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled reason:L(@"Playing video")];

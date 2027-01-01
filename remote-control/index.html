@@ -35,7 +35,7 @@ li b{font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient
 li small{color:#9db4bb}
 </style></head><body>
 <header>
-<form id="f"><input type="search" id="q" autocomplete="off" enterkeyhint="search"><button id="go"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 4.2 12.6l5 5 1.5-1.5-5-5A7 7 0 0 0 10 3m0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10"/></svg></button></form>
+<form id="f"><input type="search" id="q" autocomplete="off" enterkeyhint="search"><button id="paste" type="button"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 2h6v2h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3zM6 6v14h12V6h-2v2H8V6zM8 11h8v2H8zM8 15h6v2H8z"/></svg></button><button id="go"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 4.2 12.6l5 5 1.5-1.5-5-5A7 7 0 0 0 10 3m0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10"/></svg></button></form>
 <div id="title"></div><div id="msg" role="status"></div>
 <input type="range" id="seek" min="0" max="1" step="1" value="0" disabled>
 <div class="time"><span id="pos">0:00</span><span id="dur"></span></div>
@@ -56,13 +56,13 @@ li small{color:#9db4bb}
 </header><ul id="list"></ul>
 <script>
 'use strict';
-const T={pt:{q:'Pesquisar ou colar URL',go:'Pesquisar',prev:'Anterior',back:'Voltar 10 segundos',toggle:'Tocar ou pausar',fwd:'Avançar 10 segundos',next:'Próximo',full:'Tela cheia',auto:'Auto-play',side:'Lista na tela',seek:'Posição',vol:'Volume',off:'Sem conexão com o iMac',pair:'Leia o QR code de novo no MiniTube',none:'Nada tocando',ccb:'Áudio e legendas',aud:'Faixa de áudio',sub:'Legendas',noff:'Sem legenda',one:'Faixa única',nocc:'Sem legendas neste vídeo',demo:'Exemplo de legenda',size:['Letra pequena','Letra média','Letra grande','Letra muito grande'],color:['Branco','Amarelo','Verde','Ciano'],back:['Sem fundo, com contorno','Fundo translúcido','Fundo sólido'],top:['Embaixo','Em cima']},
-es:{q:'Buscar o pegar una URL',go:'Buscar',prev:'Anterior',back:'Retroceder 10 segundos',toggle:'Reproducir o pausar',fwd:'Adelantar 10 segundos',next:'Siguiente',full:'Pantalla completa',auto:'Auto-play',side:'Lista en pantalla',seek:'Posición',vol:'Volumen',off:'Sin conexión con la iMac',pair:'Escaneá de nuevo el código QR en MiniTube',none:'Nada en reproducción',ccb:'Audio y subtítulos',aud:'Pista de audio',sub:'Subtítulos',noff:'Sin subtítulos',one:'Pista única',nocc:'Este video no tiene subtítulos',demo:'Ejemplo de subtítulo',size:['Letra chica','Letra mediana','Letra grande','Letra muy grande'],color:['Blanco','Amarillo','Verde','Cian'],back:['Sin fondo, con contorno','Fondo translúcido','Fondo sólido'],top:['Abajo','Arriba']},
-en:{q:'Search or paste a URL',go:'Search',prev:'Previous',back:'Back 10 seconds',toggle:'Play or pause',fwd:'Forward 10 seconds',next:'Next',full:'Full screen',auto:'Autoplay',side:'List on screen',seek:'Position',vol:'Volume',off:'No connection to the iMac',pair:'Scan the QR code in MiniTube again',none:'Nothing playing',ccb:'Audio and captions',aud:'Audio track',sub:'Captions',noff:'Captions off',one:'Single track',nocc:'No captions in this video',demo:'Sample caption',size:['Small text','Medium text','Large text','Very large text'],color:['White','Yellow','Green','Cyan'],back:['No background, with outline','Translucent background','Solid background'],top:['Bottom','Top']}};
+const T={pt:{q:'Pesquisar ou colar URL',go:'Pesquisar',prev:'Anterior',back:'Voltar 10 segundos',toggle:'Tocar ou pausar',fwd:'Avançar 10 segundos',next:'Próximo',full:'Tela cheia',auto:'Auto-play',side:'Lista na tela',seek:'Posição',vol:'Volume',off:'Sem conexão com o iMac',pair:'Leia o QR code de novo no MiniTube',none:'Nada tocando',paste:'Colar URL',hold:'Segure aqui e toque em Colar',ccb:'Áudio e legendas',aud:'Faixa de áudio',sub:'Legendas',noff:'Sem legenda',one:'Faixa única',nocc:'Sem legendas neste vídeo',demo:'Exemplo de legenda',size:['Letra pequena','Letra média','Letra grande','Letra muito grande'],color:['Branco','Amarelo','Verde','Ciano'],back:['Sem fundo, com contorno','Fundo translúcido','Fundo sólido'],top:['Embaixo','Em cima']},
+es:{q:'Buscar o pegar una URL',go:'Buscar',prev:'Anterior',back:'Retroceder 10 segundos',toggle:'Reproducir o pausar',fwd:'Adelantar 10 segundos',next:'Siguiente',full:'Pantalla completa',auto:'Auto-play',side:'Lista en pantalla',seek:'Posición',vol:'Volumen',off:'Sin conexión con la iMac',pair:'Escaneá de nuevo el código QR en MiniTube',none:'Nada en reproducción',paste:'Pegar URL',hold:'Mantené apretado acá y tocá Pegar',ccb:'Audio y subtítulos',aud:'Pista de audio',sub:'Subtítulos',noff:'Sin subtítulos',one:'Pista única',nocc:'Este video no tiene subtítulos',demo:'Ejemplo de subtítulo',size:['Letra chica','Letra mediana','Letra grande','Letra muy grande'],color:['Blanco','Amarillo','Verde','Cian'],back:['Sin fondo, con contorno','Fondo translúcido','Fondo sólido'],top:['Abajo','Arriba']},
+en:{q:'Search or paste a URL',go:'Search',prev:'Previous',back:'Back 10 seconds',toggle:'Play or pause',fwd:'Forward 10 seconds',next:'Next',full:'Full screen',auto:'Autoplay',side:'List on screen',seek:'Position',vol:'Volume',off:'No connection to the iMac',pair:'Scan the QR code in MiniTube again',none:'Nothing playing',paste:'Paste URL',hold:'Hold here, then tap Paste',ccb:'Audio and captions',aud:'Audio track',sub:'Captions',noff:'Captions off',one:'Single track',nocc:'No captions in this video',demo:'Sample caption',size:['Small text','Medium text','Large text','Very large text'],color:['White','Yellow','Green','Cyan'],back:['No background, with outline','Translucent background','Solid background'],top:['Bottom','Top']}};
 // O Intl segue o idioma do navegador; navigator.language pode trazer só a preferência de sites.
 const lang=(Intl.DateTimeFormat().resolvedOptions().locale||navigator.language||'en').slice(0,2),t=T[lang]||T.en,$=i=>document.getElementById(i);
 document.documentElement.lang=T[lang]?lang:'en';
-for(const i of['go','prev','back','toggle','fwd','next','seek','vol','q','full','auto','side','ccb','aud','sub']){$(i).setAttribute('aria-label',t[i]);$(i).title=t[i]}
+for(const i of['go','paste','prev','back','toggle','fwd','next','seek','vol','q','full','auto','side','ccb','aud','sub']){$(i).setAttribute('aria-label',t[i]);$(i).title=t[i]}
 $('q').placeholder=t.q;
 // O segredo chega depois do # no QR; guarda e tira da barra de endereço.
 let token='';const store=v=>{try{if(v)localStorage.token=v;return localStorage.token||''}catch(e){return v||''}};
@@ -129,6 +129,19 @@ async function poll(){
 }
 document.addEventListener('visibilitychange',poll);
 $('f').onsubmit=e=>{e.preventDefault();const v=$('q').value.trim();if(v){$('q').blur();scrollTo(0,0);cmd('open',v)}};
+// Colar: o texto novo substitui o antigo e, se tiver uma URL do YouTube, abre na hora.
+const urlIn=v=>(v.match(/(https?:\/\/)?[\w.-]*(youtu\.be|youtube(-nocookie)?\.com)\/\S+/i)||[])[0];
+const pasted=v=>{const u=urlIn(v);$('q').value=u||v.trim();if(u)$('f').requestSubmit()};
+let typed='';
+$('q').onfocus=()=>{typed=$('q').value;$('q').select()};
+$('q').onblur=()=>{$('q').placeholder=t.q};
+$('q').addEventListener('paste',e=>{const v=e.clipboardData&&e.clipboardData.getData('text');if(v){e.preventDefault();pasted(v);typed=$('q').value}});
+// Alguns teclados colam sem avisar: chega de uma vez um trecho grande que contém a URL.
+$('q').oninput=()=>{const v=$('q').value,big=v.length-typed.length>10;typed=v;if(big&&urlIn(v))pasted(v)};
+// Ler a área de transferência por botão exige HTTPS; sem isso, prepara o campo para o Colar do próprio celular.
+$('paste').onclick=async()=>{
+  if(navigator.clipboard&&navigator.clipboard.readText)try{const v=await navigator.clipboard.readText();if(v){pasted(v);return}}catch(e){}
+  $('q').value='';$('q').placeholder=t.hold;$('q').focus()};
 $('toggle').onclick=()=>cmd('toggle');$('back').onclick=()=>cmd('skip',-10);$('fwd').onclick=()=>cmd('skip',10);
 $('prev').onclick=()=>cmd('prev');$('next').onclick=()=>cmd('next');
 for(const i of['full','auto','side'])$(i).onclick=()=>cmd(i);

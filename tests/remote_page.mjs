@@ -35,7 +35,8 @@ try {
   await js(`$('full').click()`); await until('tela cheia desliga', `$('full').getAttribute('aria-pressed')==='false'`);
   }
   // Vídeo com dublagens e legendas.
-  await js(`$('q').value='https://www.youtube.com/watch?v=aircAruvnKk&t=60';$('f').requestSubmit()`);
+  await js(`$('q').value='texto antigo';{const d=new DataTransfer();d.setData('text','Veja: https://youtu.be/aircAruvnKk?si=x&t=60');$('q').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,cancelable:true}))}`);
+  await until('colar substitui o texto', `$('q').value==='https://youtu.be/aircAruvnKk?si=x&t=60'`);
   await until('abre video com varias faixas', `$('seek').max>600&&$('tp').getAttribute('d').startsWith('M6')&&+$('seek').value>=61`, 25);
   await js(`$('ccb').click()`); await until('lista faixas; audio original', `$('aud').options.length>5&&$('aud').selectedIndex===0&&$('sub').options.length>10`);
   const pick = (id, re) => js(`(()=>{const o=[...$('${id}').options].find(x=>${re}.test(x.value));$('${id}').value=o.value;$('${id}').onchange();return o.textContent})()`);
@@ -46,6 +47,9 @@ try {
   console.log('       audio:', await pick('aud', '/^es/')); await until('dublagem toca da mesma posicao', `$('aud').value.startsWith('es')&&$('tp').getAttribute('d').startsWith('M6')&&!$('msg').textContent&&+$('seek').value>62&&+$('seek').value<140`, 25);
   await until('legenda continua', `$('sub').value.startsWith('.pt')`);
   await js(`$('sub').value='';$('sub').onchange()`); await until('legenda desligada', `$('ccb').getAttribute('aria-pressed')==='false'`);
+  await js(`$('paste').click()`); await until('botao colar prepara o campo', `document.activeElement===$('q')&&($('q').value===''||urlIn($('q').value))`);
+  await js(`$('q').value='velho ';$('q').focus();typed='velho ';$('q').setSelectionRange(6,6)`); await cdp('Input.insertText', { text: 'https://youtu.be/2jNQ1bKSX34?t=20' });
+  await until('colar pelo teclado abre', `$('title').textContent.includes('Falsa Baiana')&&$('q').value.startsWith('https://youtu.be/2jN')&&$('tp').getAttribute('d').startsWith('M6')&&+$('seek').value>20`, 20);
   await js(`token='0'.repeat(32);poll()`); await until('segredo errado pede novo QR', `$('msg').textContent===t.pair`, 5);
   ws.close();
 } finally { ch.kill(); await wait(500); try { rmSync(dir, { recursive: true, force: true }); } catch {} }

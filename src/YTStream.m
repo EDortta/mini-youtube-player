@@ -1,4 +1,5 @@
 #import "YTStream.h"
+#import "L10n.h"
 
 // Este cliente devolve HLS com H.264 sem exigir execução de JavaScript.
 // Se o YouTube deixar de responder, é aqui que se atualiza (ver INNERTUBE_CLIENTS no yt-dlp).
@@ -57,7 +58,7 @@ static NSString *Attr(NSString *line, NSString *name) {
 + (void)send:(NSURLRequest *)req completion:(void (^)(NSData *data, NSString *error))done {
     [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
         NSInteger code = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)r).statusCode : 0;
-        NSString *err = e ? e.localizedDescription : code != 200 ? [NSString stringWithFormat:@"O YouTube respondeu HTTP %ld", (long)code] : nil;
+        NSString *err = e ? e.localizedDescription : code != 200 ? [NSString stringWithFormat:L(@"YouTube replied HTTP %ld"), (long)code] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{ done(d, err); });
     }] resume];
 }
@@ -69,7 +70,7 @@ static NSString *Attr(NSString *line, NSString *name) {
 + (void)resolve:(NSString *)videoID retry:(BOOL)retry completion:(void (^)(YTStream *, NSString *))done {
     NSMutableDictionary *client = [@{@"clientName": kClientName, @"clientVersion": kClientVersion, @"deviceMake": @"Apple",
         @"deviceModel": @"RealityDevice17,1", @"osName": @"visionOS", @"osVersion": @"26.5.23O471", @"userAgent": kUserAgent,
-        @"hl": @"pt", @"gl": @"BR"} mutableCopy];
+        @"hl": YTLanguage(), @"gl": YTCountry()} mutableCopy];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
         [NSURL URLWithString:@"https://www.youtube.com/youtubei/v1/player?prettyPrint=false"]
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20];
@@ -92,7 +93,7 @@ static NSString *Attr(NSString *line, NSString *name) {
             // A primeira chamada pode ser recusada por falta do identificador de visitante que ela mesma devolve.
             if (retry && visitor) { gVisitor = visitor; [self resolve:videoID retry:NO completion:done]; return; }
             NSString *reason = Get(Get(json, @"playabilityStatus", NSDictionary.class), @"reason", NSString.class);
-            done(nil, reason ?: @"O YouTube não forneceu um formato compatível para este vídeo.");
+            done(nil, reason ?: L(@"YouTube did not provide a compatible format for this video."));
             return;
         }
         if (!gVisitor) gVisitor = visitor;
@@ -101,7 +102,7 @@ static NSString *Attr(NSString *line, NSString *name) {
         m.timeoutInterval = 20;
         [self send:m completion:^(NSData *md, NSString *merr) {
             NSString *text = merr ? nil : [[NSString alloc] initWithData:md encoding:NSUTF8StringEncoding];
-            if (![text hasPrefix:@"#EXTM3U"]) { done(nil, merr ?: @"Manifesto de vídeo inválido."); return; }
+            if (![text hasPrefix:@"#EXTM3U"]) { done(nil, merr ?: L(@"Invalid video manifest.")); return; }
             YTStream *s = [YTStream new];
             s->_title = [title copy] ?: videoID;
             s->_master = text;

@@ -1,12 +1,61 @@
 #import "../src/YTLink.h"
 #import "../src/YTStream.h"
 #import "../src/YTList.h"
+#import "../src/GAccount.h"
 static int fails, total;
 static void ok(BOOL c, NSString *what) { total++; if (!c) { fails++; printf("FALHOU: %s\n", what.UTF8String); } }
 static void link_(NSString *in, NSString *vid, NSInteger t) {
     YTLink *l = [YTLink linkFromText:in];
     ok(vid ? ([l.videoID isEqualToString:vid] && l.start == t) : l == nil,
        [NSString stringWithFormat:@"%@ -> %@ @%ld", in, l.videoID, (long)l.start]);
+}
+// Gira a fila principal ate o bloco chamar o sinal.
+static void wait_(void (^b)(dispatch_block_t signal)) {
+    __block BOOL done = NO;
+    b(^{ done = YES; });
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:20];
+    while (!done && end.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    ok(done, @"resposta dentro do prazo");
+}
+static id state(NSString *k) {
+    NSData *d = [NSData dataWithContentsOfURL:[NSURL URLWithString:[@(getenv("MINITUBE_GOOGLE_BASE")) stringByAppendingString:@"state"]]];
+    return d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL][k] : nil;
+}
+static void account(void) {
+    NSString *json = [NSTemporaryDirectory() stringByAppendingPathComponent:@"minitube-client-test.json"];
+    GAccount *a = [GAccount new];
+    ok(!a.configured && !a.signedIn, @"comeca sem conta");
+    [@"{\"web\":{}}" writeToFile:json atomically:YES encoding:4 error:NULL];
+    ok([a importClient:[NSURL fileURLWithPath:json]] != nil && !a.configured, @"recusa json errado");
+    [@"{\"installed\":{\"client_id\":\"cid\",\"client_secret\":\"s&c=1\"}}" writeToFile:json atomically:YES encoding:4 error:NULL];
+    ok([a importClient:[NSURL fileURLWithPath:json]] == nil && a.configured, @"importa cliente");
+    [NSFileManager.defaultManager removeItemAtPath:json error:NULL];
+    ok([[NSFileManager.defaultManager attributesOfItemAtPath:@(getenv("MINITUBE_CLIENT")) error:NULL].fileType length] &&
+       [NSFileManager.defaultManager attributesOfItemAtPath:@(getenv("MINITUBE_CLIENT")) error:NULL].filePosixPermissions == 0600, @"cliente 0600");
+
+    __block NSString *shown = nil;
+    wait_(^(dispatch_block_t s) { [a startLogin:^(NSString *c, NSURL *p) { shown = [NSString stringWithFormat:@"%@ %@", c, p]; }
+        completion:^(NSString *e) { ok(e == nil, e ?: @"login"); s(); }]; });
+    ok([shown isEqualToString:@"ABCD-EFGH https://www.google.com/device"], shown ?: @"sem codigo");
+    ok(a.signedIn && [state(@"polls") intValue] == 3, @"esperou a autorizacao");
+
+    GAccount *b = [GAccount new]; // como ao reabrir o app: le do chaveiro e renova
+    wait_(^(dispatch_block_t s) { [b library:^(NSString *n, NSArray<GEntry *> *p, NSArray<GEntry *> *c, NSString *e) {
+        ok(!e && [n isEqualToString:@"Conta de Teste"], e ?: @"nome");
+        ok(p.count == 1 && [p[0].playlistID isEqualToString:@"PLx"], @"listas");
+        ok(c.count == 1 && [c[0].playlistID isEqualToString:@"UUabc"], @"inscricoes");
+        s(); }]; });
+    wait_(^(dispatch_block_t s) { [b videosIn:@"LL" completion:^(NSArray<YTItem *> *i, NSString *e) {
+        ok(i.count == 2 && [i[1].videoID isEqualToString:@"YE7VzlLtp-4"], e ?: @"curtidos: paginas, sem apagados"); s(); }]; });
+    wait_(^(dispatch_block_t s) { [b signOut:^{ s(); }]; });
+    ok(!b.signedIn && [state(@"revoked") boolValue], @"saiu e revogou");
+    wait_(^(dispatch_block_t s) { [[GAccount new] videosIn:@"LL" completion:^(NSArray *i, NSString *e) { ok(!i && e, @"sem credencial apos sair"); s(); }]; });
+
+    __block BOOL late = NO;
+    [a startLogin:^(NSString *c, NSURL *p) { late = YES; } completion:^(NSString *e) { late = YES; }];
+    [a cancelLogin];
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
+    ok(!late, @"login cancelado nao responde");
 }
 int main(void) { @autoreleasepool {
     NSString *v = @"2jNQ1bKSX34";
@@ -57,6 +106,7 @@ int main(void) { @autoreleasepool {
     ok([[YTStream playlistFromMaster:m maxHeight:100] rangeOfString:@"240hi"].length, @"nada cabe: menor");
     ok([[YTStream playlistFromMaster:m maxHeight:720] rangeOfString:@"https://x/720"].length, @"720");
     ok([YTStream playlistFromMaster:@"#EXTM3U\n" maxHeight:480] == nil, @"vazio");
+    if (getenv("MINITUBE_GOOGLE_BASE")) account();
     printf("%d testes, %d falhas\n", total, fails);
     return fails != 0;
 } }

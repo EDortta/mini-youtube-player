@@ -6,6 +6,8 @@
 #import "YTList.h"
 #import "Sidebar.h"
 #import "Icons.h"
+#import "AccountUI.h"
+#import "L10n.h"
 
 static NSString *Clock(double s) {
     if (!isfinite(s) || s < 0) s = 0;
@@ -49,6 +51,7 @@ static NSString *Clock(double s) {
     NSButton *_play;
     NSPopUpButton *_quality;
     NSPasteboard *_board;
+    AccountUI *_account;
     AVPlayer *_player;
     AVPlayerItem *_item;
     YTStream *_stream;
@@ -98,14 +101,15 @@ static NSString *Clock(double s) {
     NSView *bar = [[NSView alloc] initWithFrame:NSMakeRect(0, H - top, W, top)];
     bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [c addSubview:bar];
-    _field = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 9, W - 110, 22)];
-    _field.placeholderString = @"Cole uma URL do YouTube ou digite uma pesquisa";
+    _field = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 9, W - 158, 22)];
+    _field.placeholderString = L(@"Paste a YouTube URL or type a search");
     _field.autoresizingMask = NSViewWidthSizable;
     _field.target = self; _field.action = @selector(openField:);
     _field.cell.scrollable = YES; _field.cell.wraps = NO;
     ((NSTextFieldCell *)_field.cell).sendsActionOnEndEditing = NO;
     [bar addSubview:_field];
-    [self button:@"Abrir" icon:IconImage(IconSearch) action:@selector(openField:) tip:@"Abrir a URL ou pesquisar" x:W - 94 width:88 in:bar].autoresizingMask = NSViewMinXMargin;
+    [self button:L(@"Open") icon:IconImage(IconSearch) action:@selector(openField:) tip:L(@"Open the URL or search") x:W - 142 width:88 in:bar].autoresizingMask = NSViewMinXMargin;
+    [self button:@"" icon:IconImage(IconPerson) action:@selector(accountMenu:) tip:L(@"Google account (optional)") x:W - 54 width:50 in:bar].autoresizingMask = NSViewMinXMargin;
 
     _video = [[VideoView alloc] initWithFrame:NSMakeRect(0, bottom, W, H - top - bottom)];
     _video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -128,15 +132,15 @@ static NSString *Clock(double s) {
     _time = [self label:NSMakeRect(W - 136, 38, 130, 18) in:ctl];
     _time.autoresizingMask = NSViewMinXMargin; _time.alignment = NSRightTextAlignment;
 
-    _play = [self button:@"" icon:IconImage(IconPlay) action:@selector(togglePlay:) tip:@"Tocar / pausar (espaço)" x:4 width:50 in:ctl];
-    [self button:@"10" icon:IconImage(IconBack) action:@selector(back:) tip:@"Voltar 10 s (seta esquerda)" x:50 width:64 in:ctl];
-    NSButton *fwd = [self button:@"10" icon:IconImage(IconForward) action:@selector(forward:) tip:@"Avançar 10 s (seta direita)" x:110 width:64 in:ctl];
+    _play = [self button:@"" icon:IconImage(IconPlay) action:@selector(togglePlay:) tip:L(@"Play / pause (space)") x:4 width:50 in:ctl];
+    [self button:@"10" icon:IconImage(IconBack) action:@selector(back:) tip:L(@"Back 10 s (left arrow)") x:50 width:64 in:ctl];
+    NSButton *fwd = [self button:@"10" icon:IconImage(IconForward) action:@selector(forward:) tip:L(@"Forward 10 s (right arrow)") x:110 width:64 in:ctl];
     fwd.imagePosition = NSImageRight;
     NSImageView *speaker = [[NSImageView alloc] initWithFrame:NSMakeRect(180, 13, 16, 16)];
     speaker.image = IconImage(IconVolume);
     [ctl addSubview:speaker];
     _volume = [[NSSlider alloc] initWithFrame:NSMakeRect(200, 11, 76, 20)];
-    _volume.maxValue = 1; _volume.doubleValue = 1; _volume.toolTip = @"Volume"; _volume.refusesFirstResponder = YES;
+    _volume.maxValue = 1; _volume.doubleValue = 1; _volume.toolTip = L(@"Volume"); _volume.refusesFirstResponder = YES;
     _volume.target = self; _volume.action = @selector(volumeChanged:);
     [ctl addSubview:_volume];
     _quality = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(282, 7, 80, 26) pullsDown:NO];
@@ -147,15 +151,15 @@ static NSString *Clock(double s) {
     [_quality selectItemWithTag:[NSUserDefaults.standardUserDefaults integerForKey:@"quality"]];
     _quality.target = self; _quality.action = @selector(qualityChanged:); _quality.refusesFirstResponder = YES;
     [ctl addSubview:_quality];
-    [self button:@"URL" icon:IconImage(IconLink) action:@selector(copyStart:) tip:@"Copiar a URL do início (⌘C)" x:366 width:76 in:ctl];
-    [self button:@"URL aqui" icon:IconImage(IconClock) action:@selector(copyHere:) tip:@"Copiar a URL na posição atual (⇧⌘C)" x:438 width:104 in:ctl];
-    _sideButton = [self button:@"" icon:[NSImage imageNamed:NSImageNameListViewTemplate] action:@selector(toggleSide:) tip:@"Mostrar / ocultar a lista (⌘L)" x:538 width:50 in:ctl];
+    [self button:@"URL" icon:IconImage(IconLink) action:@selector(copyStart:) tip:L(@"Copy the URL from the start (⌘C)") x:366 width:76 in:ctl];
+    [self button:L(@"URL here") icon:IconImage(IconClock) action:@selector(copyHere:) tip:L(@"Copy the URL at the current position (⇧⌘C)") x:438 width:104 in:ctl];
+    _sideButton = [self button:@"" icon:[NSImage imageNamed:NSImageNameListViewTemplate] action:@selector(toggleSide:) tip:L(@"Show / hide the list (⌘L)") x:538 width:50 in:ctl];
     _sideButton.enabled = NO;
-    _autoButton = [self button:@"Auto" icon:IconImage(IconNext) action:@selector(toggleAuto:) tip:@"Auto-play: ao terminar, tocar o próximo da coluna" x:584 width:80 in:ctl];
+    _autoButton = [self button:@"Auto" icon:IconImage(IconNext) action:@selector(toggleAuto:) tip:L(@"Autoplay: when a video ends, play the next one in the list") x:584 width:80 in:ctl];
     _autoButton.enabled = NO;
     [_sideButton setButtonType:NSPushOnPushOffButton];
     [_autoButton setButtonType:NSPushOnPushOffButton];
-    [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:@"Tela cheia (duplo clique no vídeo)" x:660 width:50 in:ctl];
+    [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:L(@"Full screen (double-click the video)") x:660 width:50 in:ctl];
     _status = [self label:NSMakeRect(714, 11, W - 720, 18) in:ctl];
     _status.autoresizingMask = NSViewWidthSizable;
     _status.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -173,20 +177,20 @@ static NSString *Clock(double s) {
         return i.submenu;
     };
     NSMenu *m = sub(@"MiniTube");
-    [m addItemWithTitle:@"Ocultar" action:@selector(hide:) keyEquivalent:@"h"];
-    [m addItemWithTitle:@"Encerrar" action:@selector(terminate:) keyEquivalent:@"q"];
+    [m addItemWithTitle:L(@"Hide") action:@selector(hide:) keyEquivalent:@"h"];
+    [m addItemWithTitle:L(@"Quit") action:@selector(terminate:) keyEquivalent:@"q"];
     // ⌘C/⌘V valem para o campo de texto quando ele tem o foco; senão chegam a copy:/paste: daqui.
-    m = sub(@"Editar");
-    [m addItemWithTitle:@"Recortar" action:@selector(cut:) keyEquivalent:@"x"];
-    [m addItemWithTitle:@"Copiar / copiar URL do início" action:@selector(copy:) keyEquivalent:@"c"];
-    [m addItemWithTitle:@"Copiar URL na posição atual" action:@selector(copyHere:) keyEquivalent:@"C"];
-    [m addItemWithTitle:@"Colar / abrir URL copiada" action:@selector(paste:) keyEquivalent:@"v"];
-    [m addItemWithTitle:@"Selecionar tudo" action:@selector(selectAll:) keyEquivalent:@"a"];
-    m = sub(@"Janela");
-    NSMenuItem *fs = [m addItemWithTitle:@"Tela cheia" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+    m = sub(L(@"Edit"));
+    [m addItemWithTitle:L(@"Cut") action:@selector(cut:) keyEquivalent:@"x"];
+    [m addItemWithTitle:L(@"Copy / copy URL from the start") action:@selector(copy:) keyEquivalent:@"c"];
+    [m addItemWithTitle:L(@"Copy URL at the current position") action:@selector(copyHere:) keyEquivalent:@"C"];
+    [m addItemWithTitle:L(@"Paste / open copied URL") action:@selector(paste:) keyEquivalent:@"v"];
+    [m addItemWithTitle:L(@"Select all") action:@selector(selectAll:) keyEquivalent:@"a"];
+    m = sub(L(@"Window"));
+    NSMenuItem *fs = [m addItemWithTitle:L(@"Full screen") action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
     fs.keyEquivalentModifierMask = NSCommandKeyMask | NSControlKeyMask;
-    [m addItemWithTitle:@"Mostrar / ocultar a lista" action:@selector(toggleSide:) keyEquivalent:@"l"];
-    [m addItemWithTitle:@"Minimizar" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [m addItemWithTitle:L(@"Show / hide the list") action:@selector(toggleSide:) keyEquivalent:@"l"];
+    [m addItemWithTitle:L(@"Minimize") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     NSApp.mainMenu = bar;
 }
 
@@ -202,6 +206,10 @@ static NSString *Clock(double s) {
     [self buildWindow];
     _volume.doubleValue = _player.volume = [NSUserDefaults.standardUserDefaults floatForKey:@"volume"];
     _video.playerLayer.player = _player;
+    __weak App *me = self;
+    _account = [[AccountUI alloc] initWithWindow:_window];
+    _account.onStatus = ^(NSString *t) { [me setStatus:t]; };
+    _account.onItems = ^(NSArray *items) { [me showAccountItems:items]; };
     if (test && env[@"MINITUBE_QUALITY"]) [_quality selectItemWithTag:[env[@"MINITUBE_QUALITY"] integerValue]];
 
     __weak App *weakSelf = self;
@@ -214,8 +222,12 @@ static NSString *Clock(double s) {
     [NSApp activateIgnoringOtherApps:YES];
     for (NSUInteger i = 1; i < NSProcessInfo.processInfo.arguments.count; i++) {
         NSString *a = NSProcessInfo.processInfo.arguments[i];
-        if (![a hasPrefix:@"-"]) { _field.stringValue = a; [self openField:nil]; break; }
+        if ([a hasPrefix:@"-"]) i++; // preferência do sistema, ex.: -AppleLanguages "(es)"
+        else { _field.stringValue = a; [self openField:nil]; break; }
     }
+#ifdef TESTING
+    if (env[@"MINITUBE_ACCOUNTTEST"]) { [self accountTest]; return; }
+#endif
     if (test && env[@"MINITUBE_SIDETEST"]) [self sideTest];
     else if (test) [self selfTest:MAX(10, [env[@"MINITUBE_SELFTEST"] doubleValue])];
 }
@@ -245,7 +257,7 @@ static NSString *Clock(double s) {
 
 - (void)openText:(NSString *)text {
     YTLink *l = [YTLink linkFromText:text ?: @""];
-    if (!l) { _status.stringValue = @"Não é uma URL do YouTube"; return; }
+    if (!l) { _status.stringValue = L(@"Not a YouTube URL"); return; }
     _field.stringValue = text.length < 500 ? text : [YTLink URLStringForID:l.videoID at:l.start];
     [_window makeFirstResponder:_video];
     if (l.listID) [self openList:l];
@@ -260,7 +272,7 @@ static NSString *Clock(double s) {
 
 - (void)openList:(YTLink *)l {
     NSUInteger req = ++_listRequest;
-    if (!l.videoID) _status.stringValue = @"Carregando lista…";
+    if (!l.videoID) _status.stringValue = L(@"Loading list…");
     [YTList playlist:l.listID around:l.videoID completion:^(NSArray *items, NSString *error) {
         if (req != self->_listRequest) return;
         // Com vídeo na URL, falhar a lista não impede a reprodução.
@@ -276,7 +288,7 @@ static NSString *Clock(double s) {
 // Não interrompe o vídeo em reprodução: os resultados só ocupam a coluna.
 - (void)search:(NSString *)query {
     NSUInteger req = ++_listRequest;
-    _status.stringValue = @"Pesquisando…";
+    _status.stringValue = L(@"Searching…");
     [_window makeFirstResponder:_video];
     [YTList search:query completion:^(NSArray *items, NSString *error) {
         if (req != self->_listRequest) return;
@@ -289,6 +301,14 @@ static NSString *Clock(double s) {
     if (i < 0 || i >= (NSInteger)_side.items.count) return;
     _side.current = i;
     [self open:_side.items[i].videoID at:0];
+}
+
+- (void)accountMenu:(NSView *)button { [_account showMenuFrom:button]; }
+- (void)setStatus:(NSString *)t { _status.stringValue = _status.toolTip = t; }
+- (void)showAccountItems:(NSArray *)items {
+    _listRequest++;
+    [self showItems:items playlist:YES];
+    if (_fullScreen) { _sideFull = YES; [self layoutSide]; }
 }
 
 #pragma mark Coluna de miniaturas
@@ -311,7 +331,7 @@ static NSString *Clock(double s) {
     BOOL on = ![self autoplay];
     if (_isPlaylist) _autoList = on; else _autoSearch = on;
     [NSUserDefaults.standardUserDefaults setBool:on forKey:_isPlaylist ? @"autoList" : @"autoSearch"];
-    _status.stringValue = on ? @"Auto-play ligado" : @"Auto-play desligado";
+    _status.stringValue = on ? L(@"Autoplay on") : L(@"Autoplay off");
     [self layoutSide];
 }
 
@@ -351,7 +371,7 @@ static NSString *Clock(double s) {
     NSUInteger req = ++_request;
     [self setItem:nil];
     _videoID = videoID; _stream = nil; _wantsPlay = play;
-    _status.stringValue = @"Carregando…";
+    _status.stringValue = L(@"Loading…");
     [YTStream resolve:videoID completion:^(YTStream *stream, NSString *error) {
         if (req != self->_request) return;
         if (!stream) { [self giveUp:error]; return; }
@@ -363,7 +383,7 @@ static NSString *Clock(double s) {
 
 - (void)startAt:(double)start {
     NSString *playlist = [YTStream playlistFromMaster:_stream.master maxHeight:_quality.selectedTag];
-    if (!playlist) { [self giveUp:@"Sem versão H.264 deste vídeo"]; return; }
+    if (!playlist) { [self giveUp:L(@"No H.264 version of this video")]; return; }
     _playlist = playlist;
     _pendingStart = start;
     // Esquema próprio: o AVPlayer pede a lista mestre a este objeto e busca o resto direto do YouTube.
@@ -422,7 +442,7 @@ static NSString *Clock(double s) {
 
 - (void)failed:(NSNotification *)n {
     if (n && n.object != _item) return;
-    NSString *why = _item.error.localizedDescription ?: @"Falha na reprodução";
+    NSString *why = _item.error.localizedDescription ?: L(@"Playback failed");
     NSLog(@"falha: %@", _item.error);
     if (_retried || !_videoID) { [self giveUp:why]; return; }
     // Endereços do YouTube expiram em algumas horas: pede outro e retoma de onde estava.
@@ -464,7 +484,7 @@ static NSString *Clock(double s) {
 }
 - (void)qualityChanged:(id)s {
     [NSUserDefaults.standardUserDefaults setInteger:_quality.selectedTag forKey:@"quality"];
-    if (_stream) { _status.stringValue = @"Carregando…"; [self startAt:[self position]]; }
+    if (_stream) { _status.stringValue = L(@"Loading…"); [self startAt:[self position]]; }
 }
 - (void)seekSlider:(id)s {
     // Arrastar só mostra o tempo; o salto acontece ao soltar, para não sobrecarregar a máquina.
@@ -477,7 +497,7 @@ static NSString *Clock(double s) {
     if (!_videoID) return;
     [_board clearContents];
     [_board setString:[YTLink URLStringForID:_videoID at:(NSInteger)t] forType:NSPasteboardTypeString];
-    _status.stringValue = t >= 1 ? [@"URL copiada em " stringByAppendingString:Clock(t)] : @"URL copiada";
+    _status.stringValue = t >= 1 ? [NSString stringWithFormat:L(@"URL copied at %@"), Clock(t)] : L(@"URL copied");
 }
 - (void)copy:(id)s { [self copyURLAt:0]; }
 - (void)copyStart:(id)s { [self copyURLAt:0]; }
@@ -496,7 +516,7 @@ static NSString *Clock(double s) {
     BOOL playing = _player.rate != 0;
     _play.image = IconImage(playing ? IconPause : IconPlay);
     if (playing && !_awake)
-        _awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled reason:@"Reproduzindo vídeo"];
+        _awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled reason:L(@"Playing video")];
     else if (!playing && _awake) { [NSProcessInfo.processInfo endActivity:_awake]; _awake = nil; }
 }
 
@@ -546,6 +566,20 @@ static double CPU(void) {
         });
     }];
 }
+#ifdef TESTING
+// MINITUBE_ACCOUNTTEST=1 (só na compilação de teste, com tests/mock_google.py).
+- (void)accountTest {
+    [_account signIn:nil];
+    Later(2, ^{ printf("folha    janela=%ld\n", (long)self->_account.sheet.windowNumber); fflush(stdout); });
+    Later(7, ^{
+        printf("status   %s\nmenu    ", self->_status.stringValue.UTF8String);
+        for (NSMenuItem *i in self->_account.menu.itemArray) printf(" [%s%s]", i.title.UTF8String, i.submenu ? [NSString stringWithFormat:@" >%ld", (long)i.submenu.numberOfItems].UTF8String : "");
+        puts(""); [self->_account liked:nil];
+    });
+    Later(10, ^{ [self reportSide:@"curtidos"]; });
+    Later(12, ^{ exit(0); });
+}
+#endif
 - (void)waitReady:(CFAbsoluteTime)t0 then:(dispatch_block_t)b {
     if (_player.rate != 0 && _video.playerLayer.readyForDisplay) { printf("abriu em %.1fs janela=%ld\n", CFAbsoluteTimeGetCurrent() - t0, (long)_window.windowNumber); fflush(stdout); b(); return; }
     if (CFAbsoluteTimeGetCurrent() - t0 > 40) { [self report:@"TIMEOUT"]; exit(1); }

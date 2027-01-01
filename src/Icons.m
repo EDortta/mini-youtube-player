@@ -25,6 +25,10 @@ NSImage *IconImage(Icon icon) {
             case IconBack: Tri(8, 1); Tri(15, 8); break;
             case IconForward: Tri(1, 8); Tri(8, 15); break;
             case IconNext: Tri(2, 11); NSRectFill(NSMakeRect(11.5, 3, 2.5, 10)); break;
+            case IconPerson:
+                [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(5, 8, 6, 6.5)] fill];
+                p = [NSBezierPath bezierPath];
+                [p appendBezierPathWithArcWithCenter:NSMakePoint(8, 1.5) radius:5.5 startAngle:0 endAngle:180]; [p closePath]; [p fill]; break;
             case IconLink: {
                 NSAffineTransform *t = [NSAffineTransform transform];
                 [t translateXBy:8 yBy:8]; [t rotateByDegrees:45]; [t concat];

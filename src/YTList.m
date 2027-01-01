@@ -1,4 +1,5 @@
 #import "YTList.h"
+#import "L10n.h"
 
 // Textos vêm como {"simpleText": "..."} ou {"runs": [{"text": "..."}, ...]}.
 static NSString *Text(id o) {
@@ -12,6 +13,10 @@ static NSString *Text(id o) {
 }
 
 @implementation YTItem
+- (instancetype)initWithID:(NSString *)videoID title:(NSString *)title channel:(NSString *)channel {
+    if ((self = [super init])) { _videoID = [videoID copy]; _title = [title copy] ?: @""; _channel = [channel copy] ?: @""; _length = @""; }
+    return self;
+}
 - (instancetype)initWithRenderer:(NSDictionary *)r {
     if (![r isKindOfClass:NSDictionary.class] || ![r[@"videoId"] isKindOfClass:NSString.class]) return nil;
     if ((self = [super init])) {
@@ -41,7 +46,7 @@ static NSString *Text(id o) {
 
 + (void)post:(NSString *)endpoint body:(NSDictionary *)extra key:(NSString *)key empty:(NSString *)empty completion:(void (^)(NSArray<YTItem *> *, NSString *))done {
     NSMutableDictionary *body = [extra mutableCopy];
-    body[@"context"] = @{@"client": @{@"clientName": @"WEB", @"clientVersion": @"2.20261210.01.00", @"hl": @"pt", @"gl": @"BR"}};
+    body[@"context"] = @{@"client": @{@"clientName": @"WEB", @"clientVersion": @"2.20261210.01.00", @"hl": YTLanguage(), @"gl": YTCountry()}};
     NSString *url = [NSString stringWithFormat:@"https://www.youtube.com/youtubei/v1/%@?prettyPrint=false", endpoint];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]
                                                        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20];
@@ -54,7 +59,7 @@ static NSString *Text(id o) {
         NSInteger code = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)r).statusCode : 0;
         NSArray *items = nil;
         NSString *err = e.localizedDescription;
-        if (!err && code != 200) err = [NSString stringWithFormat:@"O YouTube respondeu HTTP %ld", (long)code];
+        if (!err && code != 200) err = [NSString stringWithFormat:L(@"YouTube replied HTTP %ld"), (long)code];
         if (!err) {
             items = [self itemsIn:[NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] key:key];
             if (!items.count) err = empty;
@@ -66,11 +71,11 @@ static NSString *Text(id o) {
 + (void)playlist:(NSString *)listID around:(NSString *)videoID completion:(void (^)(NSArray<YTItem *> *, NSString *))done {
     NSMutableDictionary *b = [@{@"playlistId": listID} mutableCopy];
     if (videoID) b[@"videoId"] = videoID;
-    [self post:@"next" body:b key:@"playlistPanelVideoRenderer" empty:@"Lista vazia ou privada" completion:done];
+    [self post:@"next" body:b key:@"playlistPanelVideoRenderer" empty:L(@"Empty or private list") completion:done];
 }
 
 + (void)search:(NSString *)query completion:(void (^)(NSArray<YTItem *> *, NSString *))done {
     // params: filtro "somente vídeos"
-    [self post:@"search" body:@{@"query": query, @"params": @"EgIQAQ=="} key:@"videoRenderer" empty:@"Nada encontrado" completion:done];
+    [self post:@"search" body:@{@"query": query, @"params": @"EgIQAQ=="} key:@"videoRenderer" empty:L(@"Nothing found") completion:done];
 }
 @end

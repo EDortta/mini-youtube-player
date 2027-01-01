@@ -7,7 +7,13 @@ SRC     = $(wildcard src/*.m)
 
 ICON    = $(BUNDLE)/Contents/Resources/$(APP).icns
 
-all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON)
+LANGS   = $(patsubst res/%,$(BUNDLE)/Contents/Resources/%,$(wildcard res/*.lproj/Localizable.strings))
+
+all: $(BUNDLE)/Contents/MacOS/$(APP) $(ICON) $(LANGS)
+
+$(BUNDLE)/Contents/Resources/%: res/%
+	mkdir -p $(dir $@)
+	cp $< $@
 
 $(ICON): tools/icon.m
 	mkdir -p build/icon.iconset $(BUNDLE)/Contents/Resources
@@ -22,8 +28,16 @@ $(BUNDLE)/Contents/MacOS/$(APP): $(SRC) $(wildcard src/*.h) Info.plist
 
 test:
 	mkdir -p build
-	clang $(CFLAGS) tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m -o build/tests -framework Foundation
-	./build/tests
+	clang $(CFLAGS) -DTESTING tests/tests.m src/YTLink.m src/YTStream.m src/YTList.m src/GAccount.m -o build/tests -framework Foundation -framework Security
+	tests/run.sh ./build/tests
+
+# App de teste: fala só com o Google simulado, com chaveiro e preferências próprios.
+testapp: all
+	rm -rf build/Test.app
+	clang $(CFLAGS) -DTESTING $(SRC) -o build/testbin $(FW)
+	cp -R $(BUNDLE) build/Test.app
+	mv build/testbin build/Test.app/Contents/MacOS/$(APP)
+	/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.minitube.test" -c "Add :NSAppTransportSecurity:NSExceptionDomains:localhost:NSExceptionAllowsInsecureHTTPLoads bool true" build/Test.app/Contents/Info.plist
 
 install: all
 	rm -rf /Applications/$(APP).app
@@ -32,4 +46,4 @@ install: all
 clean:
 	rm -rf build
 
-.PHONY: all test install clean
+.PHONY: all test testapp install clean

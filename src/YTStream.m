@@ -168,6 +168,7 @@ static NSString *Base(NSString *language) { return [language componentsSeparated
             if (![text hasPrefix:@"#EXTM3U"]) { done(nil, merr ?: L(@"Invalid video manifest.")); return; }
             YTStream *s = [YTStream new];
             s->_title = [title copy] ?: videoID;
+            s->_channel = [Get(Get(json, @"videoDetails", NSDictionary.class), @"author", NSString.class) copy] ?: @"";
             s->_master = text;
             s->_audio = [self audioFromMaster:text];
             s->_captions = [self captionsFromPlayer:json];

@@ -13,7 +13,7 @@
 
 /// Obtém o manifesto HLS de um vídeo e o reduz a uma única variante H.264.
 @interface YTStream : NSObject
-@property (nonatomic, copy, readonly) NSString *title;
+@property (nonatomic, copy, readonly) NSString *title, *channel;
 @property (nonatomic, copy, readonly) NSString *master;   // manifesto original
 @property (nonatomic, copy, readonly) NSArray<YTTrack *> *audio;    // vazio quando só há uma faixa
 @property (nonatomic, copy, readonly) NSArray<YTTrack *> *captions;

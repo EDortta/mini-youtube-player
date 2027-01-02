@@ -44,12 +44,22 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 }
 @end
 
+// Avisa quando o texto muda, para dividir a linha com o nome do canal.
+@interface StatusField : NSTextField
+@property (nonatomic, copy) void (^onText)(void);
+@end
+@implementation StatusField
+- (void)setStringValue:(NSString *)s { [super setStringValue:s]; if (self.onText) self.onText(); }
+@end
+
 @interface App : NSObject <NSApplicationDelegate, NSWindowDelegate, AVAssetResourceLoaderDelegate>
 @end
 
 @implementation App {
     NSWindow *_window;
-    NSTextField *_field, *_time, *_status;
+    NSTextField *_field, *_time, *_title, *_channel;
+    StatusField *_status;           // ocupa a linha do canal enquanto houver mensagem
+    NSUInteger _statusChange;
     VideoView *_video;
     Sidebar *_side;
     NSButton *_sideButton, *_autoButton;
@@ -113,7 +123,9 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 }
 
 - (NSTextField *)label:(NSRect)r in:(NSView *)v {
-    NSTextField *t = [[NSTextField alloc] initWithFrame:r];
+    return [self style:[[NSTextField alloc] initWithFrame:r] in:v];
+}
+- (id)style:(NSTextField *)t in:(NSView *)v {
     t.editable = NO; t.bordered = NO; t.drawsBackground = NO;
     t.font = [NSFont systemFontOfSize:12];
     [v addSubview:t];
@@ -205,10 +217,19 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     _autoButton.enabled = NO;
     _ccButton = [self button:@"" icon:IconImage(IconCaptions) action:@selector(tracksMenu:) tip:L(@"Audio track and captions (C turns captions on and off)") x:660 width:50 in:ctl];
     [self button:@"" icon:[NSImage imageNamed:NSImageNameEnterFullScreenTemplate] action:@selector(fullScreen:) tip:L(@"Full screen (double-click the video)") x:706 width:50 in:ctl];
-    _status = [self label:NSMakeRect(760, 11, W - 766, 18) in:ctl];
-    _status.autoresizingMask = NSViewWidthSizable;
-    _status.lineBreakMode = NSLineBreakByTruncatingTail;
-    _status.textColor = NSColor.secondaryLabelColor;
+    _title = [self label:NSMakeRect(760, 18, W - 766, 19) in:ctl];
+    _title.font = [NSFont systemFontOfSize:14 weight:NSFontWeightHeavy];
+    _channel = [self label:NSMakeRect(760, 4, W - 766, 15) in:ctl];
+    _status = [self style:[[StatusField alloc] initWithFrame:_channel.frame] in:ctl];
+    for (NSTextField *t in @[_title, _channel, _status]) {
+        t.autoresizingMask = NSViewWidthSizable;
+        t.cell.usesSingleLineMode = YES;
+        t.lineBreakMode = NSLineBreakByTruncatingTail;
+        if (t == _title) continue;
+        t.font = [NSFont systemFontOfSize:11];
+        t.textColor = NSColor.secondaryLabelColor;
+    }
+    _status.onText = ^{ [weakSelf statusChanged]; };
 
     [_window center];
     [_window setFrameAutosaveName:@"main"];
@@ -369,6 +390,18 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
 }
 
 - (void)accountMenu:(NSView *)button { [_account showMenuFrom:button]; }
+- (void)showTitle:(NSString *)title channel:(NSString *)channel {
+    _title.stringValue = _title.toolTip = title ?: @"";
+    _channel.stringValue = _channel.toolTip = channel ?: @"";
+}
+// Com o vídeo pronto a mensagem é passageira; sem ele (carregando, erro) fica até a próxima.
+- (void)statusChanged {
+    _channel.hidden = _status.stringValue.length > 0;
+    NSUInteger n = ++_statusChange;
+    if (_channel.hidden) Later(6, ^{
+        if (n == self->_statusChange && self->_ready) self->_status.stringValue = self->_status.toolTip = @"";
+    });
+}
 - (void)setStatus:(NSString *)t { _status.stringValue = _status.toolTip = t; }
 - (void)showAccountItems:(NSArray *)items {
     _listRequest++;
@@ -527,6 +560,9 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
     [self setItem:nil];
     [self loadCaption:nil];
     _audioID = nil; _tracksVersion++;
+    YTItem *known = nil; // a coluna já sabe o título; senão ele chega com o vídeo
+    for (YTItem *i in _side.items) if ([i.videoID isEqualToString:videoID]) { known = i; break; }
+    [self showTitle:known.title channel:known.channel];
     _videoID = videoID; _stream = nil; _wantsPlay = play; _loading = YES;
     [self rateChanged];
     _status.stringValue = L(@"Loading…");
@@ -535,6 +571,7 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
         if (!stream) { [self giveUp:error]; return; }
         self->_stream = stream;
         self->_window.title = stream.title;
+        [self showTitle:stream.title channel:stream.channel];
         NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
         self->_audioID = ([YTTrack in:stream.audio language:[u stringForKey:@"audioLang"]] ?: stream.audio.firstObject).ID;
         self->_tracksVersion++;

@@ -572,6 +572,10 @@ static const CGFloat kTop = 40, kBottom = 64; // altura das barras
         [nc removeObserver:self name:AVPlayerItemFailedToPlayToEndTimeNotification object:_item];
         [nc removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:_item];
     }
+    // No 10.11, se a última referência ao item cair na thread de notificações do AVFoundation, o dealloc trava
+    // ali e leva junto o próximo uso do player. Segurado até as notificações acabarem, ele é solto na principal.
+    __block AVPlayerItem *old = _item;
+    if (old) Later(10, ^{ old = nil; });
     _item = item;
     _ready = NO;
     if (item) {
